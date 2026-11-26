@@ -63,8 +63,7 @@ fun OnboardingScreen(
     onSkip: () -> Unit,
     onFinish: () -> Unit
 ) {
-    // ننتقل تلقائيًا للخطوة التالية أول ما تكتمل الخطوة الحالية (فقط لو كانت غير مكتملة عند دخولها،
-    // كي لا نقفز للأمام لما يرجع المستخدم للخلف عمدًا)
+
     val enabledAtEntry = remember(step) { status.isEnabled }
     val selectedAtEntry = remember(step) { status.isSelected }
     LaunchedEffect(step, status.isEnabled, status.isSelected) {
@@ -91,7 +90,7 @@ fun OnboardingScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                // نرفع المحتوى قليلًا عن المنتصف تمامًا كي يبدو متوازنًا بصريًا
+
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -110,7 +109,7 @@ fun OnboardingScreen(
                     StatusPill(status.isEnabled, L("مفعّلة ✓"), L("لسا ما انفعلت"))
                     Spacer(Modifier.height(18.dp))
                     if (status.isEnabled) {
-                        // لو كانت مفعّلة أصلًا عند دخول الخطوة ما في انتقال تلقائي (ممكن المستخدم رجع للخلف عمدًا)
+
                         Hint(if (enabledAtEntry) L("اللوحة مفعّلة مسبقًا. اضغط «التالي» للمتابعة.") else L("تمام! جاري الانتقال للخطوة التالية..."))
                     } else {
                         PrimaryButton(L("فتح الإعدادات"), onOpenEnableSettings)
@@ -172,14 +171,13 @@ fun OnboardingScreen(
                     OnboardingStep.SELECT -> status.isSelected
                     else -> true
                 }
-                // لو الخطوة ما اكتملت نوضّح أن الضغط هون يتجاوزها (ممكن الفحص ما اشتغل على بعض الأجهزة)
+
                 PrimaryButton(if (stepDone) L("التالي") else L("تخطّي الخطوة"), onNext)
             }
         }
     }
 }
 
-/** حقل تجربة: أول ما يضغط فيه المستخدم تظهر اللوحة ويتأكد التطبيق أنها تعمل */
 @Composable
 private fun TestField() {
     var text by remember { mutableStateOf("") }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 @StringRes
 internal fun themeNameRes(theme: KeyboardTheme): Int = when (theme) {
     KeyboardTheme.IOS -> R.string.theme_ios
+    KeyboardTheme.IOS27 -> R.string.theme_ios27
     KeyboardTheme.MIDNIGHT -> R.string.theme_midnight
     KeyboardTheme.OCEAN -> R.string.theme_ocean
     KeyboardTheme.FOREST -> R.string.theme_forest
@@ -88,7 +89,7 @@ internal fun ThemePickerBlock(repo: SettingsRepository, settings: SemoSettings) 
                 .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            KeyboardTheme.values().forEach { theme ->
+            KeyboardTheme.entries.forEach { theme ->
                 ThemeCard(
                     theme = theme,
                     colors = semoColors(settings.style, dark, theme),

@@ -26,7 +26,6 @@ object CacheCleaner {
         com.semo.keyboard.ui.keyboard.EmojiBitmapCache.clear()
     }
 
-    /** حجم ما يمكن مسحه: ملفات الكاش على القرص + صور الإيموجي الجاهزة بالذاكرة + بقايا التنزيلات غير المكتملة */
     suspend fun sizeNow(context: Context): Long = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         var total = com.semo.keyboard.ui.keyboard.EmojiBitmapCache.sizeBytes()
@@ -36,10 +35,6 @@ object CacheCleaner {
         total
     }
 
-    /**
-     * يمسح الكاش. [force] = true (الضغط اليدوي) يمسح كل شيء فورًا، وبدونه (الدورة التلقائية) تبقى الملفات
-     * الأحدث من 30 دقيقة لأنها ممكن تكون قيد الاستعمال.
-     */
     suspend fun clearNow(context: Context, force: Boolean = false): Long = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         var freed = com.semo.keyboard.ui.keyboard.EmojiBitmapCache.sizeBytes()
@@ -57,7 +52,6 @@ object CacheCleaner {
         freed
     }
 
-    /** ملفات مؤقتة تركتها تنزيلات القاموس غير المكتملة (لا يدخل فيها التحديثات ولا الملفات الجاهزة) */
     private fun leftovers(app: Context): List<File> {
         val out = ArrayList<File>()
         if (DictionaryManager.activeLanguage.value != null) return out

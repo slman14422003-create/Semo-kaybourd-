@@ -4,10 +4,6 @@ import com.semo.keyboard.domain.model.MathResult
 import kotlin.math.abs
 import kotlin.math.pow
 
-/**
- * حساب العمليات المكتوبة (مثل iOS 18): لما تكتب 60*30+20*4^3 يظهر الناتج بشريط الاقتراحات.
- * منطق بحت بلا Android. يدعم + - * / × ÷ ^ والأقواس والأرقام العربية الهندية.
- */
 object MathEvaluator {
 
     private fun isDigitChar(c: Char) = c in '0'..'9' || c in '٠'..'٩'
@@ -16,7 +12,6 @@ object MathEvaluator {
 
     private val operatorBetweenOperands = Regex("[0-9)][+\\-*/^][-+]?[0-9(.]")
 
-    /** يلتقط آخر عملية حسابية قبل المؤشر. يرجع null لو ما في عملية صالحة. */
     fun detect(before: String): MathResult? {
         if (before.isEmpty()) return null
         var end = before.length
@@ -26,15 +21,14 @@ object MathEvaluator {
         var start = end
         while (start > 0 && isExprChar(before[start - 1])) start--
 
-        // أول رقم أو قوس بالتعبير (نتجاوز الفراغات والعلامات الزائدة من جملة قبله مثل "word - 5+3")
         var first = start
         while (first < end && !(isDigitChar(before[first]) || before[first] == '(')) first++
         if (first >= end) return null
-        // سالب صريح ملتصق بالرقم (-5+3) يبقى جزءًا من التعبير
+
         if (first - 1 >= start && before[first - 1] == '-' &&
             (first - 1 == 0 || before[first - 2] == ' ' || before[first - 2] == '(')
         ) first--
-        // جزء من كلمة (abc123+4) ما بنحسبه
+
         if (first > 0 && before[first - 1].isLetter()) return null
 
         val raw = before.substring(first, end).trim()
@@ -55,7 +49,7 @@ object MathEvaluator {
             .joinToString("")
 
         if (!operatorBetweenOperands.containsMatchIn(normalized)) return null
-        // تواريخ وأرقام هواتف (2026-10-09 / 9/10/2026) مو عمليات
+
         if (!raw.contains(' ')) {
             if (normalized.all { it.isDigit() || it == '-' } && normalized.count { it == '-' } >= 2) return null
             if (normalized.all { it.isDigit() || it == '/' } && normalized.count { it == '/' } >= 2) return null
@@ -86,7 +80,6 @@ object MathEvaluator {
         return if (s == "-0" || s.isEmpty()) "0" else s
     }
 
-    /** محلل تعبيرات بالنزول التكراري: الأسّ أعلى أولوية، ثم * /، ثم + - */
     private class Parser(private val s: String) {
         private var i = 0
 

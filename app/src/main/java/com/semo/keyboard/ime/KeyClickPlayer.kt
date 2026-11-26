@@ -6,12 +6,6 @@ import android.media.SoundPool
 import com.semo.keyboard.R
 import com.semo.keyboard.ui.keyboard.KeyFeedback
 
-/**
- * يشغّل أصوات الضغط من ملفات صوتية حقيقية (res/raw) بدل الصوت المولَّد برمجيًا:
- * key_press_click (الحروف العادية)، key_press_delete (الحذف)، key_press_space (المسافة)، key_press_modifier
- * (Shift/مسافة/Return وبقية المفاتيح الوظيفية). نستخدم SoundPool لأن زمن استجابته منخفض
- * جدًا ومناسب لصوت لمسة فورية، وهو يدعم تحميل عدة أصوات قصيرة دفعة واحدة بذاكرة قليلة.
- */
 class KeyClickPlayer(context: Context) {
 
     private val appContext = context.applicationContext
@@ -41,7 +35,6 @@ class KeyClickPlayer(context: Context) {
         }
     }
 
-    /** [volume] من 0 إلى 1 (قيمة الشريط). نطبّق منحنى تربيعيًا لأن الأذن لا تدرك الصوت خطيًا. */
     fun play(kind: KeyFeedback, volume: Float = 1f) {
         val id = soundIds[kind] ?: soundIds[KeyFeedback.STANDARD] ?: return
         val v = volume.coerceIn(0f, 1f)

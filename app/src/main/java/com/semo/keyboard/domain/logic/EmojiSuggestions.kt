@@ -1,9 +1,5 @@
 package com.semo.keyboard.domain.logic
 
-/**
- * إيموجي مقترحة بشريط الاقتراحات (مثل QuickType بآيفون): كلمة مثل "love" أو "حب" تقترح ❤️.
- * قاموس صغير ثابت بالعربي والإنكليزي؛ المطابقة على الكلمة كاملة فقط كي لا تظهر اقتراحات مزعجة.
- */
 object EmojiSuggestions {
 
     private val map: Map<String, String> = buildMap {
@@ -60,7 +56,7 @@ object EmojiSuggestions {
         add("🙄", "whatever", "seriously")
         add("🤝", "deal", "agreement", "handshake")
         add("🕌", "mosque", "ramadan", "eid")
-        // ---- العربية ----
+
         add("❤️", "حب", "حبي", "قلب", "قلبي", "احبك", "أحبك", "بحبك", "عشق", "حبيبي", "حبيبتي")
         add("😂", "ههه", "هههه", "ضحك", "مضحك", "نكتة")
         add("😊", "سعيد", "سعيدة", "فرح", "فرحان", "ابتسامة", "مبسوط")
@@ -109,7 +105,6 @@ object EmojiSuggestions {
 
     fun entries(): Map<String, String> = map
 
-    /** إيموجي مقترحة للكلمة (مطابقة كاملة بلا اعتبار لحالة الأحرف) أو null */
     fun forWord(word: String): String? {
         val w = word.trim()
         if (w.length < 2) return null

@@ -226,6 +226,16 @@ internal fun VoiceBar(
                         )
                     }
                 }
+                if (!hasText && !failed && ui.status != VoiceStatus.PAUSED) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (listening) R.string.voice_badge_listening else R.string.voice_badge_offline),
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
         Spacer(Modifier.width(4.dp))

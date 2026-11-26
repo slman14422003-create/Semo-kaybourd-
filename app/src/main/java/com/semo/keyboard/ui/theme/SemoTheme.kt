@@ -13,7 +13,6 @@ import com.semo.keyboard.domain.model.KeyboardStyle
 import com.semo.keyboard.domain.model.KeyboardTheme
 import com.semo.keyboard.domain.model.KeySpacing
 
-/** هوية سيمو البصرية: رمادي فحمي متدرّج + أزرق واضح (مأخوذة من تصميم GITHUB-MANGER) */
 object SemoPalette {
     val Bg = Color(0xFF0B0B0D)
     val Surface = Color(0xFF1B1B1F)
@@ -55,7 +54,6 @@ fun SemoAppTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** ألوان لوحة المفاتيح بنمط iOS 18، فاتح وداكن */
 @Immutable
 data class SemoKeyboardColors(
     val panel: Color,
@@ -75,7 +73,6 @@ data class SemoKeyboardColors(
     val suggestion: Color
 )
 
-/** ألوان iOS 18 الداكنة المقيسة من صورة مرجعية، مع تغميق خفيف بنسبة 8% */
 private val Ios18Dark = SemoKeyboardColors(
     panel = Color(0xFF1F2022),
     key = Color(0xFF5C5D5F),
@@ -112,7 +109,6 @@ private val Ios18Light = SemoKeyboardColors(
     suggestion = Color(0xFF1C1C1E)
 )
 
-/** يجعل المفاتيح (keys) وخلفية اللوحة (panelOpacity) أكثر شفافية كلٌّ على حدة (النصوص والزر الأزرق وفقاعة المعاينة تبقى معتمة لتبقى مقروءة) */
 fun SemoKeyboardColors.withOpacity(keys: Float, panelOpacity: Float = 1f): SemoKeyboardColors {
     if (keys >= 0.999f && panelOpacity >= 0.999f) return this
     fun Color.k() = copy(alpha = alpha * keys)
@@ -177,6 +173,7 @@ private fun lightTheme(panel: Long, special: Long, accent: Long, shadow: Long, o
     )
 }
 
+private val ThemeIos27Dark = darkTheme(0xFF1B1B1D, 0xFF3E3E41, 0xFF2C2C2F, 0xFF0A84FF)
 private val ThemeMidnightDark = darkTheme(0xFF000000, 0xFF2C2C2E, 0xFF1A1A1C, 0xFF0A84FF)
 private val ThemeOceanDark = darkTheme(0xFF0F1B26, 0xFF2B4256, 0xFF1C2E3E, 0xFF32ADE6)
 private val ThemeForestDark = darkTheme(0xFF121C16, 0xFF34503E, 0xFF1F3126, 0xFF30D158, Color.Black)
@@ -187,6 +184,7 @@ private val ThemeGraphiteDark = darkTheme(0xFF17181A, 0xFF3A3C40, 0xFF26282B, 0x
 private val ThemeGlassDark = darkTheme(0xFF14181F, 0xFF3A4252, 0xFF232A36, 0xFF5AC8FA, Color.Black)
 private val ThemeMintDark = darkTheme(0xFF0F1F1E, 0xFF2E5552, 0xFF1B3533, 0xFF63E6D4, Color.Black)
 
+private val ThemeIos27Light = lightTheme(0xFFE6E7EB, 0xFFC8CAD0, 0xFF007AFF, 0xFF9A9CA4)
 private val ThemeMidnightLight = lightTheme(0xFFE4E5E9, 0xFFB7BAC2, 0xFF007AFF, 0xFF8D909A)
 private val ThemeOceanLight = lightTheme(0xFFCFE0EC, 0xFFA9C4D6, 0xFF0A84C8, 0xFF7E9BAE)
 private val ThemeForestLight = lightTheme(0xFFCFE0D3, 0xFFA7C4AE, 0xFF248A3D, 0xFF7C9A84)
@@ -200,6 +198,7 @@ private val ThemeMintLight = lightTheme(0xFFD0E6E3, 0xFFA8CBC6, 0xFF00A896, 0xFF
 fun semoColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme = KeyboardTheme.IOS): SemoKeyboardColors = when (style) {
     KeyboardStyle.IOS18 -> when (theme) {
         KeyboardTheme.IOS -> if (dark) Ios18Dark else Ios18Light
+        KeyboardTheme.IOS27 -> if (dark) ThemeIos27Dark else ThemeIos27Light
         KeyboardTheme.MIDNIGHT -> if (dark) ThemeMidnightDark else ThemeMidnightLight
         KeyboardTheme.OCEAN -> if (dark) ThemeOceanDark else ThemeOceanLight
         KeyboardTheme.FOREST -> if (dark) ThemeForestDark else ThemeForestLight
@@ -212,7 +211,6 @@ fun semoColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme = Keybo
     }
 }
 
-/** قياسات اللوحة حسب النمط وارتفاع المفاتيح */
 @Immutable
 data class KeyMetrics(
     val keyHeight: Dp,
@@ -227,17 +225,13 @@ data class KeyMetrics(
     val keyShape: RoundedCornerShape get() = RoundedCornerShape(keyRadius)
 }
 
-/**
- * قياسات المفاتيح تُحسب من عرض الشاشة بنسب مقيسة بالبكسل من صورة مرجعية لكيبورد آيفون:
- * عرض المفتاح = 0.82 من خانة الحرف (الفراغ الأفقي 0.18)، ارتفاعه = 1.27 × عرضه،
- * والمسافة بين الصفوف = 0.41 × عرض المفتاح. [widthDp] عرض اللوحة الفعلي (أقل مع اليد الواحدة).
- */
 fun keyMetrics(
     style: KeyboardStyle,
     size: KeyboardSize,
     widthDp: Float = 411f,
     spacing: KeySpacing = KeySpacing.NORMAL,
-    scale: Float = 1f
+    scale: Float = 1f,
+    theme: KeyboardTheme = KeyboardTheme.IOS
 ): KeyMetrics {
     val sc = scale.coerceIn(0.8f, 1.3f)
     val pitch = (widthDp - 6f) / 10f
@@ -248,12 +242,11 @@ fun keyMetrics(
         KeyboardSize.LARGE -> 1.09f
     }
     val height = (keyWidth * 1.27f * factor * sc).coerceIn(32f, 66f)
-    // المسافة بين المفاتيح حسب اختيار المستخدم (ضيّق/عادي/واسع)
+
     val rowSpacing = ((keyWidth * 0.41f).coerceIn(10f, 16f) * spacing.vertical * (0.6f + 0.4f * sc)).coerceIn(6f, 21f)
     val keySpacing = ((pitch * 0.18f).coerceIn(5f, 9f) * spacing.horizontal).coerceIn(3.5f, 12f)
-    val radius = (keyWidth * 0.2f).coerceIn(5.5f, 9f)
+    val radius = if (theme == KeyboardTheme.IOS27) (keyWidth * 0.3f).coerceIn(8f, 13f) else (keyWidth * 0.2f).coerceIn(5.5f, 9f)
     return KeyMetrics(height.dp, keySpacing.dp, rowSpacing.dp, 3.dp, radius.dp, 54.dp, (46f * (0.85f + 0.15f * sc)).dp)
 }
 
-/** مقياس حجم اللوحة الحالي (0.8–1.3): يكبّر الخطوط والأيقونات مع ارتفاع المفاتيح */
 val LocalKeyboardScale = androidx.compose.runtime.compositionLocalOf { 1f }

@@ -258,7 +258,7 @@ internal object DiagEngines {
             val duplicates = ArrayList<String>()
             var combos = 0
             var keys = 0
-            for (lang in KeyboardLanguage.values()) for (shift in ShiftState.values()) for (numRow in listOf(false, true)) {
+            for (lang in KeyboardLanguage.entries) for (shift in ShiftState.entries) for (numRow in listOf(false, true)) {
                 combos++
                 val state = KeyboardUiState(page = KeyboardPage.LETTERS, language = lang, shiftState = shift, numberRow = numRow)
                 val rows = KeyboardLayoutProvider.rows(state)
@@ -287,7 +287,7 @@ internal object DiagEngines {
             val problems = ArrayList<String>()
             var combos = 0
             val pages = listOf(KeyboardPage.SYMBOLS_1, KeyboardPage.SYMBOLS_2, KeyboardPage.SYMBOLS_3, KeyboardPage.NUMPAD)
-            for (lang in KeyboardLanguage.values()) for (page in pages) {
+            for (lang in KeyboardLanguage.entries) for (page in pages) {
                 combos++
                 val rows = KeyboardLayoutProvider.rows(KeyboardUiState(page = page, language = lang))
                 if ((rows.isEmpty() || rows.any { it.isEmpty() }) && problems.size < 10) problems.add("${lang.name}/${page.name} is empty")
@@ -298,13 +298,13 @@ internal object DiagEngines {
         c.probe(g, "Layout variants and previews") {
             val problems = ArrayList<String>()
             var variants = 0
-            for (lang in KeyboardLanguage.values()) {
+            for (lang in KeyboardLanguage.entries) {
                 for (v in KeyboardLayoutProvider.variantsFor(lang)) {
                     variants++
                     if (v.rows.isEmpty() || v.rows.any { it.isEmpty() }) problems.add("${lang.name}/${v.id} has empty rows")
                 }
             }
-            for (e in EnglishLayout.values()) for (a in ArabicLayout.values()) {
+            for (e in EnglishLayout.entries) for (a in ArabicLayout.entries) {
                 val en = KeyboardLayoutProvider.previewRows(KeyboardLanguage.ENGLISH, e, a)
                 val ar = KeyboardLayoutProvider.previewRows(KeyboardLanguage.ARABIC, e, a)
                 if (en.isEmpty() || ar.isEmpty()) problems.add("preview empty for ${e.name}/${a.name}")
@@ -325,7 +325,7 @@ internal object DiagEngines {
         c.probe(g, "Keyboard themes (palettes and contrast)") {
             val low = ArrayList<String>()
             var count = 0
-            for (theme in KeyboardTheme.values()) for (dark in listOf(false, true)) {
+            for (theme in KeyboardTheme.entries) for (dark in listOf(false, true)) {
                 count++
                 val col = semoColors(KeyboardStyle.IOS18, dark, theme)
                 val label = theme.name + "/" + if (dark) "dark" else "light"
@@ -341,8 +341,8 @@ internal object DiagEngines {
         }
 
         c.probe(g, "Theme names") {
-            val blank = KeyboardTheme.values().filter { c.app.getString(themeNameRes(it)).isBlank() }
-            if (blank.isEmpty()) pass("${KeyboardTheme.values().size} themes") else fail("blank names: ${blank.joinToString { it.name }}")
+            val blank = KeyboardTheme.entries.filter { c.app.getString(themeNameRes(it)).isBlank() }
+            if (blank.isEmpty()) pass("${KeyboardTheme.entries.size} themes") else fail("blank names: ${blank.joinToString { it.name }}")
         }
     }
 

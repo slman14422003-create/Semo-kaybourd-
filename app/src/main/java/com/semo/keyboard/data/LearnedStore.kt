@@ -56,11 +56,6 @@ private class LearnedDb(context: Context) : SQLiteOpenHelper(context.application
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
-    /**
-     * القيم الكبيرة (آلاف الكلمات المتعلَّمة) تُقسَّم على عدة صفوف: نافذة المؤشر (CursorWindow) بأندرويد
-     * حدّها نحو 2 ميغابايت للصف، وتجاوزها يفشل القراءة فتضيع كل البيانات. الجزء الأول يحمل اسم المفتاح،
-     * والأجزاء التالية «المفتاح~رقم».
-     */
     fun readAll(): Map<String, String> {
         val whole = HashMap<String, String>()
         val parts = HashMap<String, java.util.TreeMap<Int, String>>()

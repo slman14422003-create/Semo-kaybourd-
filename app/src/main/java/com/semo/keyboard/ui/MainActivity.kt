@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.semo.keyboard.diag.CrashLog.install(applicationContext)
-        // أندرويد 16: العرض من حافة لحافة إلزامي، فنتعامل مع الـ insets بأنفسنا
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SemoAppTheme {
-                // نص التطبيق عربي، فنثبّت الاتجاه RTL حتى لو لغة الجهاز غير ذلك
+
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Root(settingsRepository, clipboardRepository, learnedWordsRepository, shortcutsRepository)
                 }
@@ -127,13 +127,11 @@ private fun Root(
     var isEnabled by remember { mutableStateOf(KeyboardStatusHelper.isKeyboardEnabled(context)) }
     var isSelected by remember { mutableStateOf(KeyboardStatusHelper.isKeyboardSelected(context)) }
 
-    // نفحص الحالة باستمرار طالما التطبيق ظاهر. كان الفحص يتم فقط عند العودة من الإعدادات،
-    // فلا يتحدّث بعد نافذة اختيار اللوحة (لا تُوقف الـ Activity) فتبقى «غير مفعّلة» رغم أنها تعمل.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                // استعلام مدير الإدخال (Binder) بخيط خلفي كي لا يقطّع الأنيميشن، ونكتب الحالة فقط لو تغيّرت
+
                 val (en, sel) = withContext(Dispatchers.IO) {
                     KeyboardStatusHelper.isKeyboardEnabled(context) to KeyboardStatusHelper.isKeyboardSelected(context)
                 }
@@ -144,7 +142,7 @@ private fun Root(
         }
     }
 
-    val current = settings ?: return // بانتظار قراءة التفضيلات
+    val current = settings ?: return
     remember { com.semo.keyboard.ui.AppLang.load(context) }
     val english = remember(current.appLanguage) {
         com.semo.keyboard.ui.AppLang.resolve(current.appLanguage).also { com.semo.keyboard.ui.AppLang.english = it }
@@ -192,7 +190,6 @@ private fun Root(
     }
 }
 
-/** يفتح إعدادات لوحات المفاتيح، وعند فشلها (بعض الأجهزة) يجرّب شاشات بديلة قبل الاستسلام */
 private fun openInputMethodSettings(context: Context) {
     val attempts = listOf(
         Settings.ACTION_INPUT_METHOD_SETTINGS,
@@ -207,10 +204,6 @@ private fun openInputMethodSettings(context: Context) {
     Toast.makeText(context, L("ما قدرت أفتح الإعدادات. افتحها يدويًا: اللغة والإدخال ← لوحة المفاتيح"), Toast.LENGTH_LONG).show()
 }
 
-/**
- * يعرض نافذة اختيار اللوحة. لو اللوحة غير مفعّلة ما رح تظهر بالنافذة أصلًا، فنودّي المستخدم
- * للتفعيل أولًا بدل ما يشوف قائمة ما فيها سيمو.
- */
 private fun openKeyboardPicker(context: Context) {
     if (!KeyboardStatusHelper.isKeyboardEnabled(context)) {
         Toast.makeText(context, L("فعّل «سيمو كيبورد» أولًا ثم اخترها"), Toast.LENGTH_SHORT).show()

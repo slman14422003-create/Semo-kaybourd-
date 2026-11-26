@@ -17,7 +17,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** معلومات آخر إصدار منشور على ريليس جيتهاب */
 data class UpdateInfo(
     val tagName: String,
     val versionName: String,
@@ -39,10 +38,6 @@ sealed class DownloadState {
     data class Failed(val message: String) : DownloadState()
 }
 
-/**
- * يتحقق من آخر إصدار على ريليس جيتهاب للمشروع، ويُنزّل ملف الـ APK منه ويُشغّل تثبيته.
- * لا تبعيات خارجية (HttpURLConnection + org.json فقط، متوفرتان بأندرويد مباشرة).
- */
 object UpdateManager {
 
     private const val REPO = "slman14422003-create/Semo-kaybourd-"
@@ -87,7 +82,6 @@ object UpdateManager {
         }
     }
 
-    /** مقارنة إصدارات بسيطة بالأرقام (1.2.10 أحدث من 1.2.9 مثلًا)، وتتجاهل أي لاحقة نصية */
     private fun isNewer(remote: String, current: String): Boolean {
         fun parts(v: String) = v.split('.', '-', '+').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
         val r = parts(remote)
@@ -150,7 +144,6 @@ object UpdateManager {
         target
     }
 
-    /** يفتح نافذة تثبيت الحزمة عبر FileProvider (نفس مزوّد ملفات صور الحافظة بالتطبيق) */
     fun installApk(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.clipfiles", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -165,7 +158,6 @@ object UpdateManager {
             context.packageManager.canRequestPackageInstalls()
         } else true
 
-    /** يفتح شاشة نظام للسماح بتثبيت تطبيقات من هذا المصدر (مطلوبة قبل أول تثبيت فقط) */
     fun requestInstallPermission(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val intent = Intent(
@@ -186,7 +178,6 @@ object UpdateManager {
         return connection
     }
 
-    /** GitHub يُعيد توجيه تنزيل الأصول لعنوان مختلف (amazonaws)، وHttpURLConnection لا يتبعه تلقائيًا بين النطاقات */
     private fun followRedirects(start: HttpURLConnection): HttpURLConnection {
         var connection = start
         var redirects = 0

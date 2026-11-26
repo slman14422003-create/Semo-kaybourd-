@@ -13,7 +13,6 @@ import com.semo.keyboard.domain.model.KeyboardUiState
 import com.semo.keyboard.domain.model.NumKeyTarget
 import com.semo.keyboard.domain.model.ShiftState
 
-/** فئة إيموجي: أيقونة التبويب + القائمة */
 data class EmojiCategory(
     val icon: String,
     val emojis: List<String>,
@@ -21,10 +20,8 @@ data class EmojiCategory(
     val titleEn: String = ""
 )
 
-/** يبني صفوف المفاتيح لكل صفحة ولغة وترتيب. منطق بحت بلا أي اعتماد على Android. */
 object KeyboardLayoutProvider {
 
-    // ---------- إنكليزي ----------
     private val qwerty = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
@@ -66,7 +63,6 @@ object KeyboardLayoutProvider {
         "l" to listOf("ł")
     )
 
-    // ---------- عربي ----------
     private val arStandard = listOf(
         listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
         listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
@@ -78,21 +74,12 @@ object KeyboardLayoutProvider {
         listOf("ل", "م", "ن", "ه", "ة", "و", "ي", "ى", "ء")
     )
 
-    /**
-     * عربي QWERTY (صوتي): كل حرف عربي بمكان الحرف الإنكليزي الأقرب لصوته،
-     * ق=Q و=W ع=E ر=R ت=T ي=Y ... س=S د=D ف=F غ=G ه=H ج=J ك=K ل=L ز=Z خ=X ث=C ط=V ب=B ن=N م=M.
-     * الباقي (ة ى ء أ إ آ ؤ ئ) بالضغط المطوّل على أقرب حرف.
-     */
     private val arQwerty = listOf(
         listOf("ق", "و", "ع", "ر", "ت", "ي", "ص", "ح", "ض", "ظ"),
         listOf("ا", "س", "د", "ف", "غ", "ه", "ج", "ك", "ل", "ش"),
         listOf("ز", "خ", "ث", "ط", "ب", "ن", "م", "ذ")
     )
 
-    /**
-     * عربي Gboard: نفس ترتيب لوحة جوجل العربية. الصف الثالث فيه 10 حروف (ذ ء ؤ ر ى ة و ز ظ د)
-     * فيصير عرض الحذف بعرض حرف عادي ليتساوى عرض الصفوف الثلاثة بدون مفاتيح أضيق من غيرها.
-     */
     private val arGboard = listOf(
         listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
         listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
@@ -115,7 +102,6 @@ object KeyboardLayoutProvider {
         "ف" to listOf("ڤ")
     )
 
-    // ---------- لغات المكتبة (التخطيط مدمج، والقاموس يُنزَّل من الإعدادات) ----------
     private class LangLayout(val rows: List<List<String>>, val alternates: Map<String, List<String>>)
 
     private fun r(s: String): List<String> = s.split(' ')
@@ -226,7 +212,6 @@ object KeyboardLayoutProvider {
     /** An alternative letter arrangement for a language: [id] is stored in settings, [label] is shown as is. */
     data class LayoutVariant(val id: String, val label: String, val rows: List<List<String>>)
 
-
     private fun allLibrary(): Map<KeyboardLanguage, LangLayout> = libraryLayouts + libraryExtra
 
     private val variantTable: Map<KeyboardLanguage, List<LayoutVariant>> by lazy {
@@ -263,7 +248,6 @@ object KeyboardLayoutProvider {
 
     private val persianDigitsList = listOf("۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۰")
 
-    // ---------- رموز ----------
     private val latinDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val arabicDigitsList = listOf("١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "٠")
     private val sym1Row2 = listOf("-", "/", ":", ";", "(", ")", "$", "&", "@", "\"")
@@ -285,7 +269,6 @@ object KeyboardLayoutProvider {
         )
     }
 
-    /** الأرقام المعروضة حسب لغة اللوحة وخيار الأرقام الهندية */
     private fun digitsFor(state: KeyboardUiState): List<String> = when {
         !state.arabicDigits -> latinDigits
         state.language == KeyboardLanguage.ARABIC -> arabicDigitsList
@@ -293,7 +276,6 @@ object KeyboardLayoutProvider {
         else -> latinDigits
     }
 
-    /** حروف الصفوف الثلاثة لمعاينة الترتيب في الإعدادات */
     fun previewRows(
         language: KeyboardLanguage,
         english: EnglishLayout,
@@ -342,12 +324,6 @@ object KeyboardLayoutProvider {
         KeyboardPage.EMOJI, KeyboardPage.CLIPBOARD, KeyboardPage.EDIT, KeyboardPage.CALC, KeyboardPage.TRANSLATE -> emptyList()
     }
 
-    /**
-     * الصف الأخير تحت صف المسافة: دائرتان متناظرتان بمحاذاة أزرار شريط التنقل.
-     * يسارًا الكرة الأرضية (ضغطة = تبديل عربي/إنكليزي، ضغطة مطوّلة = لوحة النظام التالية) وعليها شارة
-     * بلغة الكتابة الحالية، ويمينًا دائرة إخفاء اللوحة: تُرسم خلف سهم الإخفاء الخاص بالنظام (One UI)
-     * فيبدو داخل دائرة تنسجم مع دائرة الكرة، أو بسهم خاص بالتطبيق حسب الإعدادات.
-     */
     private fun utilityTail(state: KeyboardUiState): List<List<KeyDefinition>> =
         if (state.navButtons) emptyList() else listOf(utilityRow(state))
 
@@ -355,7 +331,7 @@ object KeyboardLayoutProvider {
         val globe = KeyDefinition(
             "🌐", KeyAction.SwitchLanguage, weight = 2.8f,
             longPressAction = KeyAction.Globe, plain = true,
-            // مع أكثر من لغتين نعرض رمز اللغة الحالية على الكرة كي يعرف المستخدم أين وصل بالدورة
+
             badge = if (state.enabledLanguages.size > 2) state.language.badge else ""
         )
         val mic = KeyDefinition(
@@ -368,17 +344,11 @@ object KeyboardLayoutProvider {
     private fun numberRow(state: KeyboardUiState): List<List<KeyDefinition>> =
         if (state.numberRow) listOf(digitsFor(state).map { KeyDefinition(it, KeyAction.Character(it)) }) else emptyList()
 
-    /** يوسّط صفًا أقصر من العرض الكامل بفراغات متساوية على الطرفين */
     private fun centered(row: List<KeyDefinition>, gap: Int): List<KeyDefinition> =
         if (gap <= 0) row else listOf(KeyDefinition.spacer(gap / 2f)) + row + listOf(KeyDefinition.spacer(gap / 2f))
 
-    /**
-     * أبعاد آيفون المقيسة: مفتاحا Shift والحذف بعرض 1.3 من خانة الحرف، وبينهما وبين الحروف فراغ 0.2 (مقيسة من صورة مرجعية لآيفون)
-     * (مجموع كل جانب = 1.5 عندما يكون بالصف 7 حروف).
-     */
     private const val EDGE_GAP = 0.2f
 
-    /** الحرف بعد Shift: التركية تحتاج İ/I، والألمانية تُبقي ß كما هي */
     private fun upperOf(language: KeyboardLanguage, s: String): String = when {
         language == KeyboardLanguage.TURKISH && s == "i" -> "İ"
         language == KeyboardLanguage.TURKISH && s == "ı" -> "I"
@@ -386,7 +356,6 @@ object KeyboardLayoutProvider {
         else -> s.uppercase()
     }
 
-    /** لغات بحروف كبيرة وصغيرة (لاتيني وسيريلي): صف ثالث بـ Shift يسارًا وحذف يمينًا */
     private fun casedRows(
         state: KeyboardUiState,
         letters: List<List<String>>,
@@ -402,7 +371,7 @@ object KeyboardLayoutProvider {
         val r1 = letters[0]
         val r2 = letters[1]
         val r3 = letters[2]
-        // عرض الصف الكامل = عدد حروف أطول صف (10 للاتيني القياسي، 11 أو 12 لبعض اللغات)
+
         val width = r1.size
         val side = (width - r3.size) / 2f
         val gap = if (side >= 1.5f) EDGE_GAP else 0f
@@ -428,7 +397,6 @@ object KeyboardLayoutProvider {
         ) + utilityTail(state)
     }
 
-    /** لغات بلا حروف كبيرة (عربي وفارسي): صف ثالث بحذف يمينًا بلا Shift */
     private fun uncasedRows(
         state: KeyboardUiState,
         letters: List<List<String>>,
@@ -437,10 +405,9 @@ object KeyboardLayoutProvider {
         fun mapRow(chars: List<String>) = chars.map { c ->
             KeyDefinition(c, KeyAction.Character(c), longPressChars = alternates[c].orEmpty())
         }
-        // عرض الصف = عدد حروف أطول صف (11 للقياسي والأبجدي، 10 للـ QWERTY، 12 للفارسي).
-        // الصف الثالث: فراغ + حروف + فراغ 0.28 + حذف 1.22 بنفس العرض الكامل.
+
         val width = letters[0].size.toFloat()
-        // المساحة المتبقية بعد حروف الصف الثالث تتوزع بين الفراغ والحذف؛ لو ضاقت (10 حروف) يصير الحذف بعرض حرف
+
         val remaining = width - letters[2].size
         val fits = remaining >= 1.3f + EDGE_GAP
         val backspaceWeight = if (fits) 1.3f else remaining.coerceAtLeast(1f)
@@ -461,12 +428,6 @@ object KeyboardLayoutProvider {
         ) + utilityTail(state)
     }
 
-    /**
-     * لوحة الأرقام: شبكة 3×4 للأرقام (1-9 ثم , 0 .) بالوسط، وعلى جانبيها عمودا رموز العمليات والرموز الشائعة
-     * (+ − × ÷ ( ) /) والحذف والمسافة والإدخال، بنفس عدد صفوف صفحة الحروف فلا يقفز ارتفاع اللوحة عند التبديل.
-     * بقية الرموز (= % * # [ ] { } _ ± ...) بالضغط المطوّل على المفاتيح المجاورة، وصفحة الرموز كاملة بمفتاح «رموز».
-     * المفاتيح ستة أعمدة متساوية العرض.
-     */
     private fun numpadRows(state: KeyboardUiState): List<List<KeyDefinition>> {
         val arabic = state.language.rtl
         val spaceWord = state.language.spaceLabel
@@ -485,7 +446,7 @@ object KeyboardLayoutProvider {
             KeyDefinition(spaceWord, KeyAction.Space)
         )
         val r2 = listOf(
-            // الناقص يُعرض بعلامة − لكنه يُكتب - عادية كي تفهمه حقول الأرقام
+
             op("−", "-", alts = listOf("_", "–", "—")),
             op(")", alts = listOf("]", "}", ">")),
             digit(3), digit(4), digit(5),
@@ -541,10 +502,9 @@ object KeyboardLayoutProvider {
         return listOf(mapRow(r1), mapRow(r2), third, bottomRow(state, letters = false)) + utilityTail(state)
     }
 
-    /** صف آيفون: [123] [إيموجي] [مسافة] [return] بالنسب المقيسة 1.25 / 1.25 / 5 / 2.5 */
     private fun bottomRow(state: KeyboardUiState, letters: Boolean): List<KeyDefinition> {
         val arabic = state.language.rtl
-        // «123»: ضغطة = الوجهة المختارة بالإعدادات (لوحة الأرقام أو الرموز)، ومطوّلة = الوجهة الأخرى
+
         val left = if (letters)
             KeyDefinition(
                 "123", KeyAction.SwitchToNumbers, weight = 1.25f,
@@ -553,13 +513,11 @@ object KeyboardLayoutProvider {
         else
             KeyDefinition(if (arabic) "أبج" else "ABC", KeyAction.SwitchToLetters, weight = 1.25f)
 
-        // iOS 18: على شريط المسافة كلمة space / مسافة
         val spaceLabel = state.language.spaceLabel
         val emoji = KeyDefinition("😊", KeyAction.Emoji, weight = 1.25f)
         val nav = state.navButtons
         val globe = KeyDefinition("🌐", KeyAction.SwitchLanguage, weight = 1f, longPressAction = KeyAction.Globe)
 
-        // مثل آيفون: حقول البريد والروابط تعرض مفاتيح @ . / .com بجانب المسافة
         return when (if (letters) state.fieldKind else FieldKind.TEXT) {
             FieldKind.EMAIL -> if (nav) listOf(
                 left.copy(weight = 1.25f),
@@ -705,7 +663,7 @@ object KeyboardLayoutProvider {
             EnterKind.DONE -> if (arabic) "تم" else "Done"
             EnterKind.NEXT -> if (arabic) "التالي" else "Next"
         }
-        // مفتاح الإدخال أزرق دائمًا بكل الصفحات (return/بحث/إرسال/اذهب...)
+
         return KeyDefinition(
             label = text,
             action = KeyAction.Enter,

@@ -83,7 +83,6 @@ object CalcEngine {
         }
     }
 
-    /** حذف آخر عنصر: الدالة كاملة (sin( ...) أو الحرف الأخير */
     fun backspace(expr: String): String {
         if (expr.isEmpty()) return expr
         for (t in TOKENS) if (expr.endsWith(t)) return expr.dropLast(t.length)

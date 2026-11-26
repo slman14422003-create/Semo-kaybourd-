@@ -3,28 +3,18 @@ package com.semo.keyboard.domain.logic
 import com.semo.keyboard.domain.model.KeyboardLanguage
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * نموذج لغوي محلي (ثنائيات وثلاثيات كلمات) لتوقّع الكلمة التالية وتوليد تتمة الجملة.
- * يُبنى من جمل (مدمجة لكل من العربي والإنكليزي، أو منزَّلة من مكتبة اللغات) ويُخزَّن مضغوطًا على الجهاز.
- * المفاتيح بصيغة [BigDictionary.key]، والكلمات المتوقَّعة تُحفظ بصيغتها الأصلية (بالهمزات والتشكيل اللاتيني).
- * منطق بحت بلا Android.
- */
 object NgramModel {
 
-    /** نهاية الجملة: لو كانت الأرجح بعد الكلمة يتوقّف توليد التتمة */
     const val EOS = "</s>"
 
-    /** مفتاح بداية الجملة بجدول الثنائيات (الكلمات التي تبدأ بها الجمل) */
     private const val BOS_KEY = "\u0002"
 
-    /** الكلمات المتوقَّعة بعد سياق معيّن: مرتبة بالأكثر تكرارًا مع عدّاداتها */
     class Cont(val words: Array<String>, val counts: IntArray, val total: Int)
 
     class Model(val bi: HashMap<String, Cont>, val tri: HashMap<String, Cont>) {
         val isEmpty: Boolean get() = bi.isEmpty() && tri.isEmpty()
     }
 
-    /** أرجح كلمة تالية مع نسبة ثقتها (0..1)، أو [eos] لو الأرجح انتهاء الجملة */
     class Best(val word: String, val confidence: Float, val eos: Boolean)
 
     private val models = ConcurrentHashMap<KeyboardLanguage, Model>()
@@ -42,7 +32,7 @@ object NgramModel {
     }
 
     // ------------------------------------------------------------------
-    // التوقّع
+
     // ------------------------------------------------------------------
 
     private fun display(language: KeyboardLanguage, w: String): String {
@@ -100,7 +90,6 @@ object NgramModel {
         return scores.entries.sortedByDescending { it.value }.take(limit).map { display(language, it.key) }
     }
 
-    /** مرشّحات مع احتمالاتها لترتيب إكمال الكلمة الجارية حسب السياق (ثلاثي أثقل من ثنائي) */
     fun scored(language: KeyboardLanguage, prev2: String, prev: String): List<Pair<String, Float>> {
         val model = models[language] ?: return emptyList()
         val k = BigDictionary.key(prev)
@@ -120,7 +109,6 @@ object NgramModel {
         return out
     }
 
-    /** أرجح كلمة تالية بثقتها، لتوليد تتمة الجملة كلمة بكلمة */
     fun best(language: KeyboardLanguage, prev2: String, prev: String): Best? {
         val model = models[language] ?: return null
         val c = contOf(model, prev2, prev) ?: return null
@@ -130,7 +118,6 @@ object NgramModel {
         return Best(if (w == EOS) "" else display(language, w), conf, w == EOS)
     }
 
-    /** الكلمات التي تبدأ بها الجمل غالبًا (للشريط عند بداية الجملة) */
     fun starters(language: KeyboardLanguage, limit: Int): List<String> {
         val model = models[language] ?: return emptyList()
         val c = model.bi[BOS_KEY] ?: return emptyList()
@@ -144,10 +131,9 @@ object NgramModel {
     }
 
     // ------------------------------------------------------------------
-    // بناء النموذج من جمل
+
     // ------------------------------------------------------------------
 
-    /** يقسّم نصًا لجمل من كلمات صغيرة (حروف وفاصلة علوية فقط؛ الأرقام والرموز تفصل الكلمات) */
     fun tokenize(text: String): List<List<String>> {
         val sentences = ArrayList<List<String>>()
         var current = ArrayList<String>()
@@ -179,11 +165,6 @@ object NgramModel {
         return sentences
     }
 
-    /**
-     * يبني نموذجًا من [lines] (جملة بكل سطر). الكلمات التي تكرّرت [minWordFreq] مرات أو أكثر فقط تدخل المفردات
-     * (حتى [vocabSize] كلمة)، والتراكيب التي تكرّرت [minCount] مرات أو أكثر فقط تُحفظ، وأقصى [topBi]/[topTri]
-     * استمرارًا لكل سياق، فيبقى الملف والذاكرة صغيرين.
-     */
     fun build(
         lines: List<String>,
         minWordFreq: Int,
@@ -192,7 +173,7 @@ object NgramModel {
         topBi: Int = 8,
         topTri: Int = 5
     ): Model {
-        // المرحلة 1: ترددات الكلمات لاختيار المفردات
+
         val freq = HashMap<String, Int>()
         for (line in lines) for (sentence in tokenize(line)) for (w in sentence) freq[w] = (freq[w] ?: 0) + 1
         val vocabWords = freq.entries
@@ -201,7 +182,7 @@ object NgramModel {
             .take(vocabSize)
             .map { it.key }
         val ids = HashMap<String, Int>(vocabWords.size * 2)
-        // 0 = بداية الجملة، 1 = نهايتها، والكلمات من 2
+
         val words = ArrayList<String>(vocabWords.size + 2)
         words.add(BOS_KEY)
         words.add(EOS)
@@ -210,7 +191,6 @@ object NgramModel {
             words.add(w)
         }
 
-        // المرحلة 2: عدّ الثنائيات والثلاثيات
         val biCounter = LongCounter()
         val triCounter = LongCounter()
         val seq = IntArray(256)
@@ -230,7 +210,7 @@ object NgramModel {
                     biCounter.add((a.toLong() shl 20) or b.toLong())
                     if (i + 2 < n) {
                         val c = seq[i + 2]
-                        // سياق ثلاثي يبدأ بكلمة حقيقية فقط (لا بداية جملة)
+
                         if (c >= 0 && a >= 2) {
                             triCounter.add((a.toLong() shl 40) or (b.toLong() shl 20) or c.toLong())
                         }
@@ -239,7 +219,6 @@ object NgramModel {
             }
         }
 
-        // المرحلة 3: تجميع الاستمرارات لكل سياق وقصّ الأفضل منها
         val biGroups = HashMap<Int, ArrayList<Long>>()
         biCounter.forEach { key, count ->
             if (count >= minCount) {
@@ -272,7 +251,7 @@ object NgramModel {
             val keyStr = if (a == 0) BOS_KEY else BigDictionary.key(words[a])
             val cont = toCont(list, topBi)
             val existing = bi[keyStr]
-            // كلمتان مختلفتان بنفس المفتاح (بهمزة وبدونها): نبقي الأكثر استعمالًا
+
             val existingTop = if (existing != null && existing.counts.isNotEmpty()) existing.counts[0] else -1
             if (existing == null || (cont.counts.isNotEmpty() && cont.counts[0] > existingTop)) {
                 bi[keyStr] = cont
@@ -288,10 +267,9 @@ object NgramModel {
     }
 
     // ------------------------------------------------------------------
-    // التخزين على الجهاز
+
     // ------------------------------------------------------------------
 
-    /** سطر لكل سياق: B أو T، ثم السياق، ثم الكلمات بصيغة كلمة:عدّاد، مفصولة بتبويب */
     fun serialize(model: Model): String {
         val sb = StringBuilder()
         fun write(tag: String, map: HashMap<String, Cont>) {
@@ -335,7 +313,6 @@ object NgramModel {
     }
 }
 
-/** عدّاد أعداد صحيحة طويلة بجدول تجزئة مفتوح بلا كائنات وسيطة (ملايين التراكيب بذاكرة قليلة) */
 internal class LongCounter(initialCapacity: Int = 1 shl 16) {
     private var keys = LongArray(initialCapacity)
     private var vals = IntArray(initialCapacity)
@@ -375,7 +352,6 @@ internal class LongCounter(initialCapacity: Int = 1 shl 16) {
         for (j in oldKeys.indices) if (oldKeys[j] != 0L) put(oldKeys[j], oldVals[j])
     }
 
-    /** يزيد عدّاد [key] واحدًا (المفتاح يُزاح +1 كي يبقى الصفر علامة الخانة الفارغة) */
     fun add(key: Long) {
         if (size * 2 >= keys.size) grow()
         put(key + 1L, 1)

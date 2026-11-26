@@ -1,5 +1,7 @@
 package com.semo.keyboard.ui.settings
 
+import com.semo.keyboard.ui.AppLang
+import com.semo.keyboard.ui.appString
 import com.semo.keyboard.ui.L
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +31,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +66,6 @@ internal val IconTeal = Color(0xFF30B0C7)
 internal val IconGray = Color(0xFF8E8E93)
 internal val DangerRed = Color(0xFFFF453A)
 
-/** بطاقة الحالة: خطوتان بعلامات صح واضحة، وتتحول لشريط أخضر مختصر لما يكتمل الإعداد */
 @Composable
 internal fun StatusCard(isEnabled: Boolean, isSelected: Boolean, onEnable: () -> Unit, onPick: () -> Unit) {
     val ready = isEnabled && isSelected
@@ -136,8 +138,6 @@ internal fun CheckDot(ok: Boolean, sizeDp: Int) {
         if (ok) Text("✓", color = Color(0xFF06260F), fontSize = (sizeDp * 0.55f).sp, fontWeight = FontWeight.Bold)
     }
 }
-
-// ---------- مكوّنات مشتركة ----------
 
 @Composable
 internal fun Section(title: String? = null, content: @Composable () -> Unit) {
@@ -214,9 +214,6 @@ internal fun SwitchRow(
     }
 }
 
-/**
- * مكتبة اللغات: كل لغة تُفعَّل لتظهر بدورة الكرة الأرضية. التنزيل نفسه (قاموس ونموذج جمل) صار من صفحة «التنزيلات والتخزين».
- */
 @Composable
 internal fun LanguageLibraryBlock(repo: SettingsRepository, settings: SemoSettings) {
     val context = LocalContext.current
@@ -229,7 +226,7 @@ internal fun LanguageLibraryBlock(repo: SettingsRepository, settings: SemoSettin
             lineHeight = 18.sp,
             modifier = Modifier.padding(14.dp)
         )
-        KeyboardLanguage.values().forEach { lang ->
+        KeyboardLanguage.entries.forEach { lang ->
             Divider()
             val on = lang in settings.enabledLanguages
             val hasWords = DictionaryManager.hasWords(context, lang)
@@ -304,7 +301,6 @@ internal fun PillButton(text: String, modifier: Modifier = Modifier, onClick: ()
     ) { Text("🔊 $text", color = SemoPalette.TextPrimary, fontSize = 13.sp) }
 }
 
-/** مفتاح تبديل مقسّم (Segmented) بدل الشرائح: خيار واحد مظلّل وبعرض متساوي */
 @Composable
 internal fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Row(
@@ -337,7 +333,6 @@ internal fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect
     }
 }
 
-/** معاينة مصغّرة لحروف الترتيب المختار (ثلاثة صفوف) */
 @Composable
 internal fun LayoutPreview(rows: List<List<String>>) {
     Column(
@@ -347,7 +342,7 @@ internal fun LayoutPreview(rows: List<List<String>>) {
             .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // مواضع المفاتيح تُعرض LTR دائمًا كما بلوحة المفاتيح الفعلية
+
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             rows.forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -368,10 +363,6 @@ internal fun LayoutPreview(rows: List<List<String>>) {
     }
 }
 
-
-// ---------- مكوّنات صفحات الإعدادات الجديدة ----------
-
-/** صف تنقّل لصفحة فرعية: أيقونة + عنوان + ملخص للحالة الحالية + سهم */
 @Composable
 internal fun NavRow(title: String, summary: String, iconRes: Int, tint: Color, onClick: () -> Unit) {
     Row(
@@ -389,7 +380,7 @@ internal fun NavRow(title: String, summary: String, iconRes: Int, tint: Color, o
                 Text(summary, color = SemoPalette.TextHint, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2)
             }
         }
-        // السهم يشير لليسار لأن الاتجاه RTL (الأيقونة الأصلية تشير لليمين)
+
         Icon(
             painter = painterResource(R.drawable.ic_tool_chevron),
             contentDescription = null,
@@ -399,7 +390,6 @@ internal fun NavRow(title: String, summary: String, iconRes: Int, tint: Color, o
     }
 }
 
-/** هيكل الصفحة الفرعية: شريط علوي برجوع وعنوان، ثم محتوى قابل للتمرير */
 @Composable
 internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(
@@ -420,7 +410,7 @@ internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () 
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
-                // بالـ RTL سهم الرجوع يشير لليمين = اتجاه الأيقونة الأصلي
+
                 Icon(
                     painter = painterResource(R.drawable.ic_tool_chevron),
                     contentDescription = L("رجوع"),
@@ -444,7 +434,6 @@ internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () 
     }
 }
 
-/** شرح صغير تحت قسم */
 @Composable
 internal fun Hint(text: String) {
     Text(
@@ -456,7 +445,6 @@ internal fun Hint(text: String) {
     )
 }
 
-/** صف شريط تمرير بعنوان وقيمة ظاهرة: يحفظ عند رفع الإصبع فقط */
 @Composable
 internal fun SliderRow(
     title: String,
@@ -493,7 +481,6 @@ internal fun SliderRow(
     }
 }
 
-/** صف عنصر بشريط الأدوات: أيقونة + اسم + سهما ترتيب + مفتاح إظهار/إخفاء */
 @Composable
 internal fun ToolbarItemRow(
     title: String,
@@ -540,5 +527,120 @@ private fun ToolbarArrow(label: String, enabled: Boolean, onClick: () -> Unit) {
             color = if (enabled) SemoPalette.TextSecondary else SemoPalette.TextHint.copy(alpha = 0.35f),
             fontSize = 14.sp
         )
+    }
+}
+
+internal class SettingsSearchEntry(val title: String, val page: SettingsPage)
+
+internal fun normalizeSearch(text: String): String {
+    val sb = StringBuilder(text.length)
+    for (c in text) {
+        if (c in '\u064B'..'\u0652' || c == '\u0670' || c == '\u0640') continue
+        sb.append(
+            when (c) {
+                '\u0623', '\u0625', '\u0622' -> '\u0627'
+                '\u0629' -> '\u0647'
+                '\u0649' -> '\u064A'
+                else -> c.lowercaseChar()
+            }
+        )
+    }
+    return sb.toString()
+}
+
+internal fun searchSettings(index: List<SettingsSearchEntry>, query: String): List<SettingsSearchEntry> {
+    val q = normalizeSearch(query).trim()
+    if (q.isEmpty()) return emptyList()
+    return index.filter { normalizeSearch(it.title).contains(q) }
+}
+
+@Composable
+internal fun rememberSettingsSearchIndex(): List<SettingsSearchEntry> {
+    val diag = appString(R.string.diag_title)
+    val themes = appString(R.string.themes_title)
+    val blocked = appString(R.string.blocked_title)
+    val backup = appString(R.string.backup_title)
+    val english = AppLang.english
+    return remember(english, diag, themes, blocked, backup) {
+        listOf(
+            SettingsSearchEntry(L("اللغات والتخطيط"), SettingsPage.LANGUAGES),
+            SettingsSearchEntry(L("الكتابة الذكية"), SettingsPage.TYPING),
+            SettingsSearchEntry(L("التصحيح التلقائي والتعلّم"), SettingsPage.AUTOCORRECT),
+            SettingsSearchEntry(L("المظهر والحجم"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("اللمس والصوت والاهتزاز"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("التنزيلات والتخزين"), SettingsPage.DOWNLOADS),
+            SettingsSearchEntry(L("القاموس والكلمات"), SettingsPage.DICTIONARY),
+            SettingsSearchEntry(L("الحافظة والخصوصية"), SettingsPage.PRIVACY),
+            SettingsSearchEntry(L("حول وإعادة الضبط"), SettingsPage.ABOUT),
+            SettingsSearchEntry(L("ترتيب المفاتيح"), SettingsPage.LANGUAGES),
+            SettingsSearchEntry(L("أرقام عربية هندية (١٢٣)"), SettingsPage.LANGUAGES),
+            SettingsSearchEntry(L("التنبؤ والتصحيح"), SettingsPage.TYPING),
+            SettingsSearchEntry(L("اختصارات النص"), SettingsPage.SHORTCUTS),
+            SettingsSearchEntry(L("خيارات الكتابة"), SettingsPage.TYPING),
+            SettingsSearchEntry(L("حرف كبير تلقائي بأول الجملة"), SettingsPage.TYPING),
+            SettingsSearchEntry(L("مسافتان = نقطة ومسافة"), SettingsPage.TYPING),
+            SettingsSearchEntry(L("الشكل"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("شريط الأدوات"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("ارتفاع المفاتيح"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("المسافة بين المفاتيح"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("سرعة الحركة"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("وضع اليد الواحدة"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("نمط الزجاج الجاهز"), SettingsPage.APPEARANCE),
+            SettingsSearchEntry(L("خيارات الزجاج المتقدمة: صورة مخصصة، لمعة، حواف"), SettingsPage.BLUR),
+            SettingsSearchEntry(L("الكتابة والإيماءات"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("معاينة الحرف فوق المفتاح"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("الضغط المطوّل"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("مهلة الضغط المطوّل"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("سرعة الحذف"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("الصوت والاهتزاز"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("صوت الضغط على المفاتيح"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("الاهتزاز عند الضغط"), SettingsPage.TOUCH),
+            SettingsSearchEntry(L("الكلمات المتعلَّمة"), SettingsPage.DICTIONARY),
+            SettingsSearchEntry(L("الحافظة"), SettingsPage.PRIVACY),
+            SettingsSearchEntry(L("حفظ سجل الحافظة"), SettingsPage.PRIVACY),
+            SettingsSearchEntry(L("الخصوصية والأذونات"), SettingsPage.PRIVACY),
+            SettingsSearchEntry(L("أيقونة التطبيق"), SettingsPage.PRIVACY),
+            SettingsSearchEntry(L("التحقق من التحديثات"), SettingsPage.ABOUT),
+            SettingsSearchEntry(L("إعادة عرض دليل الإعداد"), SettingsPage.ABOUT),
+            SettingsSearchEntry(L("إعادة الضبط"), SettingsPage.ABOUT),
+            SettingsSearchEntry(diag, SettingsPage.DIAGNOSTICS),
+            SettingsSearchEntry(themes, SettingsPage.APPEARANCE),
+            SettingsSearchEntry(blocked, SettingsPage.DICTIONARY),
+            SettingsSearchEntry(backup, SettingsPage.ABOUT)
+        )
+    }
+}
+
+@Composable
+private fun settingsPageLabel(page: SettingsPage): String = when (page) {
+    SettingsPage.HOME -> L("الإعدادات")
+    SettingsPage.LANGUAGES -> L("اللغات والتخطيط")
+    SettingsPage.TYPING, SettingsPage.SHORTCUTS -> L("الكتابة الذكية")
+    SettingsPage.APPEARANCE, SettingsPage.BLUR -> L("المظهر والحجم")
+    SettingsPage.TOUCH -> L("اللمس والصوت والاهتزاز")
+    SettingsPage.DOWNLOADS -> L("التنزيلات والتخزين")
+    SettingsPage.DICTIONARY -> L("القاموس والكلمات")
+    SettingsPage.PRIVACY -> L("الحافظة والخصوصية")
+    SettingsPage.ABOUT -> L("حول وإعادة الضبط")
+    SettingsPage.AUTOCORRECT -> L("التصحيح التلقائي والتعلّم")
+    SettingsPage.DIAGNOSTICS -> appString(R.string.diag_title)
+}
+
+@Composable
+internal fun SettingsSearchResults(results: List<SettingsSearchEntry>, onOpen: (SettingsPage) -> Unit) {
+    Section {
+        if (results.isEmpty()) {
+            Text(
+                appString(R.string.settings_search_empty),
+                color = SemoPalette.TextHint,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(14.dp)
+            )
+        } else {
+            results.forEachIndexed { index, entry ->
+                if (index > 0) Divider()
+                NavRow(entry.title, settingsPageLabel(entry.page), R.drawable.ic_set_info, IconGray) { onOpen(entry.page) }
+            }
+        }
     }
 }

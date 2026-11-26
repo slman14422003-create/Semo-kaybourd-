@@ -436,7 +436,7 @@ object DiagnosticsRunner {
         }
 
         c.probe(g, "Downloaded dictionaries") {
-            val parts = KeyboardLanguage.values().mapNotNull { l ->
+            val parts = KeyboardLanguage.entries.mapNotNull { l ->
                 val b = DictionaryManager.downloadedBytes(app, l)
                 if (b > 0L) "${l.code}=${size(b)}" else null
             }

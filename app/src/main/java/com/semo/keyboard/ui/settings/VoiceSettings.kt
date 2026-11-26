@@ -44,7 +44,7 @@ internal fun VoiceDownloadsBlock() {
             lineHeight = 18.sp,
             modifier = Modifier.padding(14.dp)
         )
-        KeyboardLanguage.values().forEach { lang ->
+        KeyboardLanguage.entries.forEach { lang ->
             val standard = VoskModels.standard[lang.code]
             Divider()
             if (standard == null) {

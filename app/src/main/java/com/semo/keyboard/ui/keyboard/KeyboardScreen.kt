@@ -113,6 +113,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -189,7 +190,6 @@ internal fun Modifier.iosEnter(key: Any, skip: Boolean): Modifier {
     }
 }
 
-/** إعدادات اللمس القابلة للضبط (مهلة الضغط المطوّل، سرعة الحذف، ضغطة المسافة المطوّلة) تصل لكل المفاتيح */
 internal data class TouchTuning(
     val holdMs: Long = HoldDelay.MEDIUM.millis,
     val backspace: BackspaceSpeed = BackspaceSpeed.NORMAL,
@@ -198,7 +198,6 @@ internal data class TouchTuning(
 
 internal val LocalTouchTuning = staticCompositionLocalOf { TouchTuning() }
 
-/** مواضع يدوية لدائرتي الصف السفلي: dx للداخل نحو المنتصف، dy لفوق (dp) */
 internal data class BottomPos(
     val enabled: Boolean = false,
     val globeDx: Float = 0f,
@@ -212,16 +211,9 @@ internal val LocalKeyHeight = staticCompositionLocalOf { 40.dp }
 internal val LocalEdgeCenter = staticCompositionLocalOf { 62.dp }
 internal val LocalSidePadding = staticCompositionLocalOf { 3.dp }
 
-/** صف مفاتيح بلا خلفية (أيقونات عائمة) أو فراغات فقط = الصف الأخير تحت المسافة */
 private fun isUtilityRow(row: List<KeyDefinition>): Boolean =
     row.isNotEmpty() && row.all { it.plain || it.isSpacer }
 
-/**
- * جذر واجهة اللوحة. نثبّت اتجاه التخطيط LTR دائمًا: مواضع المفاتيح يجب ألا تنعكس
- * على أجهزة اللغة العربية (RTL)، وإلا ينقلب ترتيب الحروف الإنكليزية والعربية معًا.
- *
- * [onChrome] تُبلّغ الخدمة بلون اللوحة ليُلوَّن به شريط التنقل ويُضبط تباين أيقوناته.
- */
 @Composable
 fun KeyboardScreen(
     viewModel: KeyboardViewModel,
@@ -248,7 +240,7 @@ fun KeyboardScreen(
         } else null
     }
     val imageReady = useImage && frostImage != null
-    // خيارات الشفافية (المفاتيح/الخلفية) هي الأساس، والتمويه والصورة والزجاج تُضاف فوقها
+
     val glassActive = state.blurEnabled || useImage || state.glassOpacity < 0.999f || state.panelOpacity < 0.999f
     val colors = remember(state.style, isDark, state.keyboardTheme, state.glassOpacity, state.panelOpacity) {
         semoColors(state.style, isDark, state.keyboardTheme).withOpacity(state.glassOpacity, state.panelOpacity)
@@ -274,12 +266,12 @@ fun KeyboardScreen(
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp
     val screenHeightDp = configuration.screenHeightDp
-    val metrics = remember(state.style, state.size, state.keySpacing, state.keyboardScale, screenWidthDp, screenHeightDp, state.oneHand, state.numberRow, state.autoFit) {
-        // مع اليد الواحدة اللوحة أضيق (0.84 من العرض)، فنحسب القياسات على عرضها الفعلي
+    val metrics = remember(state.style, state.keyboardTheme, state.size, state.keySpacing, state.keyboardScale, screenWidthDp, screenHeightDp, state.oneHand, state.numberRow, state.autoFit) {
+
         val fullWidth = if (state.oneHand != OneHandMode.OFF) screenWidthDp * 0.84f else screenWidthDp.toFloat()
         val width = minOf(fullWidth, AutoFit.contentMaxWidth(screenWidthDp, screenHeightDp))
         val landscapeNow = screenWidthDp > screenHeightDp
-        val base = keyMetrics(state.style, state.size, width, state.keySpacing, state.keyboardScale).let {
+        val base = keyMetrics(state.style, state.size, width, state.keySpacing, state.keyboardScale, state.keyboardTheme).let {
             if (landscapeNow) it.copy(
                 rowSpacing = (it.rowSpacing.value * 0.5f).coerceAtLeast(4f).dp,
                 stripHeight = 40.dp,
@@ -294,8 +286,7 @@ fun KeyboardScreen(
             )
             base.copy(keyHeight = keyH.dp)
         } else if (screenWidthDp > screenHeightDp) {
-            // الوضع الأفقي: العرض كبير فكانت المفاتيح تطلع بأقصى ارتفاع وتغطي معظم الشاشة.
-            // نحصر ارتفاع اللوحة بحوالي نصف الشاشة كي يبقى الحقل النصي ظاهرًا.
+
             val rowsCount = if (state.numberRow) 5f else 4f
             val budget = screenHeightDp * 0.62f - base.stripHeight.value - base.utilHeight.value
             val keyH = (budget / rowsCount - base.rowSpacing.value).coerceIn(30f, base.keyHeight.value)
@@ -307,9 +298,7 @@ fun KeyboardScreen(
         state.englishLayout, state.arabicLayout, state.layoutVariants, state.style, state.arabicDigits, state.fieldKind,
         state.hideButtonMode, state.numKeyTarget, state.navButtons
     ) { KeyboardLayoutProvider.rows(state) }
-    // من أندرويد 15 اللوحة تُرسم خلف شريط التنقل. فبدل ما نترك مساحة فارغة تحت الصف الأخير،
-    // نجعل صف الكرة الأرضية والميكروفون بنفس ارتفاع شريط التنقل ونوسّط أيقوناته فيه (مثل آيفون
-    // حيث تقع هذه الأيقونات بمستوى مؤشر الرجوع للرئيسية)، فتتنسّق مع شريط One UI السفلي.
+
     val edgeToEdgeIme = Build.VERSION.SDK_INT >= 35
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -321,14 +310,11 @@ fun KeyboardScreen(
     val cornerDp = remember(configuration.screenWidthDp, configuration.screenHeightDp, configuration.orientation, density.density) {
         AutoFit.cornerRadiusDp(context, density.density)
     }
-    // صف الأيقونات بنفس ارتفاع شريط التنقل بالضبط، وأيقونة الكرة تتوسّط ارتفاعه تمامًا، لأن النظام
-    // يوسّط أزرار الشريط (زر إخفاء الكيبورد) بنفس المنتصف. ويمكن للمستخدم تعديل الفرق الصغير
-    // بين الأجهزة من الإعدادات (globeOffsetDp).
+
     val utilHeight = if (edgeToEdgeIme) maxOf(navInset, if (screenWidthDp > screenHeightDp) 38.dp else 48.dp) else metrics.utilHeight
-    // أزرار النظام (زر إخفاء الكيبورد) تقع بمنتصف شريط ارتفاعه 48dp من أسفل الشاشة حتى لو أبلغ النظام
-    // عن inset أصغر (قياس من جهاز One UI: الـ inset ~24dp بينما مركز الزر على 24dp من الأسفل)
+
     val navCenter = utilHeight / 2
-    // رفع الدائرتين عن أسفل الشاشة: نزيد ارتفاع الصف الأخير بمقدار الرفع ونرفع مركزيهما معه
+
     val manual = state.manualBottomPos
     val autoPos = state.autoFit && !manual
     val raise = if (manual) 0.dp else if (autoPos) AutoFit.bottomRaise(cornerDp, navButtons).dp else state.bottomRaiseDp.dp
@@ -336,14 +322,12 @@ fun KeyboardScreen(
     val utilRowHeight = if (navButtons) 0.dp else utilHeight + raise + manualExtra
     val globeMax = (utilRowHeight - 24.dp).coerceAtLeast(24.dp)
     val globeCenter = (navCenter + raise + (if (manual || autoPos) 0f else state.globeOffsetDp).dp).coerceAtLeast(24.dp).coerceAtMost(globeMax)
-    // صفحات الإيموجي/الحافظة/التحرير: شريطها السفلي كان يقع تحت زر إخفاء الكيبورد (يتداخل مع لمس النظام)،
-    // فنحجز منطقة شريط التنقل أسفل الصفحة ونقصّر المحتوى بنفس المقدار
+
     val bottomReserve = if (edgeToEdgeIme && !navButtons) utilHeight else 0.dp
-    // نسخّن فلترة الإيموجي بخيط خلفي كي لا تعلّق فتح لوحة الإيموجي أول مرة
-    // نجهّز الإيموجي بالخلفية قبل أن يفتح المستخدم لوحتها: فلترة الرموز غير المدعومة ثم رسم أول الأقسام لصور جاهزة
+
     val warmDensity = LocalDensity.current.density
     LaunchedEffect(warmDensity) {
-        // بعد ما تستقر اللوحة: التحضير بالخلفية لا يزاحم أول ضغطات الكتابة
+
         delay(2_500)
         withContext(Dispatchers.Default) {
             EmojiBitmapCache.configure(warmDensity)
@@ -357,28 +341,24 @@ fun KeyboardScreen(
     val currentOnChrome by rememberUpdatedState(onChrome)
     LaunchedEffect(colors.panel, isDark) { currentOnChrome(colors.panel.toArgb(), isDark) }
 
-    // لون اللوحة يمتد خلف الشريط؛ لو كان الشريط أطول من صف الأيقونات نكمّل الفرق بحشوة سفلية
     val extraBottom = if (edgeToEdgeIme) {
         if (navButtons) navInset else (navInset - utilHeight).coerceAtLeast(0.dp)
     } else 8.dp
 
     val panelShape = RectangleShape
 
-    // ارتفاع صفحات الإيموجي/الحافظة/التحرير = أربعة صفوف + الصف السفلي الإضافي
     val panelHeight = metrics.rowHeight * 4 + utilRowHeight
     val sideHeight = metrics.stripHeight + panelHeight
     val oneHanded = state.oneHand != OneHandMode.OFF
 
-    // وضع لوحة اللمس (ضغطة مطوّلة على المسافة): تختفي الحروف ويتحرك المؤشر بالسحب
     var trackpad by remember { mutableStateOf(false) }
-    // مسار الإصبع أثناء الكتابة بالسحب
+
     val trail = remember { mutableStateListOf<Offset>() }
     val swipeEnabled = state.swipeTyping && state.page == KeyboardPage.LETTERS &&
         !alternatesOpen && !trackpad
 
-    // مضاعِف سرعة الحركة من الإعدادات (0 = إيقاف الحركة تمامًا)
     val animScale = state.animationSpeed.multiplier
-    // ظهور اللوحة مثل آيفون: تصعد من أسفل الشاشة بمنحنى iOS سريع التباطؤ عند كل إظهار
+
     val showTick by viewModel.showTick.collectAsState()
     val showSlide = remember(showTick, animScale) { Animatable(if (animScale > 0.001f) 0f else 1f) }
     LaunchedEffect(showSlide) {
@@ -387,7 +367,7 @@ fun KeyboardScreen(
         }
     }
     val pageAlpha = remember { Animatable(1f) }
-    // تبديل اللغة: المفاتيح تنزلق من جهة اتجاه الكتابة الجديدة مع تلاشٍ ونابض ناعم بدل وميض الشفافية
+
     val langShift = remember { Animatable(0f) }
     var lastLanguage by remember { mutableStateOf(state.language) }
     LaunchedEffect(state.language) {
@@ -495,6 +475,7 @@ fun KeyboardScreen(
                                 2 -> TranslateBar(state, colors, metrics.stripHeight, viewModel)
                                 3 -> VoiceBar(state, colors, metrics.stripHeight, viewModel)
                                 4 -> EmojiSearchBar(state, colors, metrics.stripHeight, viewModel)
+                                5 -> ClipSearchBar(state, colors, metrics.stripHeight, viewModel)
                                 else -> TopStrip(state, colors, metrics, viewModel)
                             }
                         }
@@ -514,7 +495,7 @@ fun KeyboardScreen(
                         KeyboardPage.TRANSLATE -> TranslatePanel(state, colors, panelHeight - bottomReserve, viewModel)
                         KeyboardPage.CALC -> CalcPanel(
                             state, colors,
-                            // نفس ارتفاع صفحة الحروف (الشريط + المفاتيح) كي لا يرتفع الكيبورد عند فتح الحاسبة
+
                             panelHeight + metrics.stripHeight - bottomReserve,
                             metrics.keyShape, metrics.keyRadius,
                             metrics.keySpacing.coerceIn(3.dp, 6.dp), 4.dp,
@@ -589,9 +570,6 @@ fun KeyboardScreen(
     }
 }
 
-// ============================ الكتابة بالسحب ============================
-
-/** أثر الإصبع أثناء السحب. القراءة داخل الرسم فقط كي لا تُعاد تركيبة اللوحة مع كل نقطة. */
 @Composable
 private fun BoxScope.SwipeTrail(points: SnapshotStateList<Offset>, color: Color) {
     Canvas(modifier = Modifier.matchParentSize()) {
@@ -608,12 +586,6 @@ private fun BoxScope.SwipeTrail(points: SnapshotStateList<Offset>, color: Color)
     }
 }
 
-/**
- * يراقب اللمس بمرحلة Initial (قبل المفاتيح) دون أن يستهلك الضغطة الأولى، فتبقى الكتابة العادية سليمة.
- * عندما يمر الإصبع على 3 حروف مختلفة على الأقل ويبتعد عن نقطة البداية، نعتبرها كتابة بالسحب:
- * نستهلك الأحداث (فتُلغى ضغطة المفتاح الأصلي) ونرسم الأثر، وعند الرفع نرسل الحروف لفك الكلمة.
- * تحديد الحرف تحت الإصبع حسابي بحت من أوزان المفاتيح وارتفاعات الصفوف، فلا حاجة لقياس كل مفتاح.
- */
 private fun Modifier.swipeTyping(
     enabled: Boolean,
     rows: List<List<KeyDefinition>>,
@@ -628,7 +600,7 @@ private fun Modifier.swipeTyping(
         val contentW = minOf(size.width.toFloat(), contentMax.toPx())
         val originX = (size.width - contentW) / 2f
         val holdLimit = if (holdMs > 0L) holdMs else viewConfiguration.longPressTimeoutMillis
-        // الحروف التي لها أحرف بديلة: الإمساك عليها = ضغط مطوّل، فلا نحوّله لكتابة بالسحب
+
         val altLetters = rows.flatten()
             .filter { it.longPressChars.isNotEmpty() }
             .mapNotNull { (it.action as? KeyAction.Character)?.char }
@@ -684,9 +656,9 @@ private fun Modifier.swipeTyping(
                         }
                         break
                     }
-                    // إصبع ثانٍ (كتابة سريعة بإصبعين): نترك الكتابة العادية
+
                     if (!swiping && event.changes.size > 1) break
-                    // إمساك على حرف له بدائل لمدة الضغط المطوّل: نتوقف كي تعمل فقاعة الأحرف البديلة
+
                     if (!swiping && holdable && change.uptimeMillis - down.uptimeMillis >= holdLimit) break
 
                     val pos = change.position
@@ -713,8 +685,6 @@ private fun Modifier.swipeTyping(
     }
 }
 
-
-/** الجانب الفارغ بوضع اليد الواحدة، مع زر لتوسيع اللوحة */
 @Composable
 private fun RowScope.OneHandSide(
     state: KeyboardUiState,
@@ -729,7 +699,7 @@ private fun RowScope.OneHandSide(
             .height(height),
         contentAlignment = Alignment.Center
     ) {
-        // السهم يشير نحو الجهة التي ستتمدد إليها اللوحة (يمين عندما تكون اللوحة على اليسار والعكس)
+
         Box(
             modifier = Modifier
                 .size(width = 44.dp, height = 64.dp)
@@ -749,8 +719,6 @@ private fun RowScope.OneHandSide(
     }
 }
 
-// ============================ الشريط العلوي ============================
-
 @Composable
 private fun ToolbarButton(
     item: ToolbarItem,
@@ -761,15 +729,15 @@ private fun ToolbarButton(
 ) {
     val d = index * 16
     when (item) {
-        ToolbarItem.EMOJI -> StripIconButton(R.drawable.ic_ios_emoji, colors, popDelay = d, active = state.page == KeyboardPage.EMOJI) { viewModel.openPage(KeyboardPage.EMOJI) }
-        ToolbarItem.CLIPBOARD -> StripIconButton(R.drawable.ic_tool_clipboard, colors, popDelay = d, active = state.page == KeyboardPage.CLIPBOARD) { viewModel.openPage(KeyboardPage.CLIPBOARD) }
-        ToolbarItem.NUMPAD -> StripIconButton(R.drawable.ic_tool_numpad, colors, popDelay = d, active = state.page == KeyboardPage.NUMPAD) { viewModel.openPage(KeyboardPage.NUMPAD) }
-        ToolbarItem.CALC -> StripIconButton(R.drawable.ic_tool_calc, colors, popDelay = d, active = state.page == KeyboardPage.CALC) { viewModel.openPage(KeyboardPage.CALC) }
-        ToolbarItem.CURSOR -> StripIconButton(R.drawable.ic_tool_cursor, colors, popDelay = d, active = state.page == KeyboardPage.EDIT) { viewModel.openPage(KeyboardPage.EDIT) }
-        ToolbarItem.ONEHAND -> StripIconButton(R.drawable.ic_tool_onehand, colors, popDelay = d) { viewModel.cycleOneHand() }
-        ToolbarItem.SETTINGS -> StripIconButton(R.drawable.ic_tool_settings, colors, popDelay = d) { viewModel.openSettings() }
-        ToolbarItem.TRANSLATE -> StripIconButton(R.drawable.ic_tool_translate, colors, popDelay = d) { viewModel.openTranslate() }
-        ToolbarItem.VOICE -> StripIconButton(R.drawable.ic_ios_mic, colors, popDelay = d) { viewModel.openVoice() }
+        ToolbarItem.EMOJI -> StripIconButton(R.drawable.ic_ios_emoji, colors, popDelay = d, description = stringResource(R.string.cd_emoji), active = state.page == KeyboardPage.EMOJI) { viewModel.openPage(KeyboardPage.EMOJI) }
+        ToolbarItem.CLIPBOARD -> StripIconButton(R.drawable.ic_tool_clipboard, colors, popDelay = d, description = stringResource(R.string.cd_clipboard), active = state.page == KeyboardPage.CLIPBOARD) { viewModel.openPage(KeyboardPage.CLIPBOARD) }
+        ToolbarItem.NUMPAD -> StripIconButton(R.drawable.ic_tool_numpad, colors, popDelay = d, description = stringResource(R.string.cd_numpad), active = state.page == KeyboardPage.NUMPAD) { viewModel.openPage(KeyboardPage.NUMPAD) }
+        ToolbarItem.CALC -> StripIconButton(R.drawable.ic_tool_calc, colors, popDelay = d, description = stringResource(R.string.cd_calc), active = state.page == KeyboardPage.CALC) { viewModel.openPage(KeyboardPage.CALC) }
+        ToolbarItem.CURSOR -> StripIconButton(R.drawable.ic_tool_cursor, colors, popDelay = d, description = stringResource(R.string.cd_cursor), active = state.page == KeyboardPage.EDIT) { viewModel.openPage(KeyboardPage.EDIT) }
+        ToolbarItem.ONEHAND -> StripIconButton(R.drawable.ic_tool_onehand, colors, popDelay = d, description = stringResource(R.string.cd_onehand)) { viewModel.cycleOneHand() }
+        ToolbarItem.SETTINGS -> StripIconButton(R.drawable.ic_tool_settings, colors, popDelay = d, description = stringResource(R.string.cd_settings)) { viewModel.openSettings() }
+        ToolbarItem.TRANSLATE -> StripIconButton(R.drawable.ic_tool_translate, colors, popDelay = d, description = stringResource(R.string.cd_translate)) { viewModel.openTranslate() }
+        ToolbarItem.VOICE -> StripIconButton(R.drawable.ic_ios_mic, colors, popDelay = d, description = stringResource(R.string.cd_voice)) { viewModel.openVoice() }
     }
 }
 
@@ -787,7 +755,7 @@ private fun TopStrip(
         val fullWidth = maxWidth
         val slots = ((fullWidth - 4.dp - 46.dp) / 46.dp).toInt().coerceAtLeast(1)
         val enabled = state.toolbarItems
-        val disabled = remember(enabled) { ToolbarItem.values().filter { it !in enabled } }
+        val disabled = remember(enabled) { ToolbarItem.entries.filter { it !in enabled } }
         val needMore = enabled.size > slots || disabled.isNotEmpty()
         val visible = if (needMore) enabled.take((slots - 1).coerceAtLeast(0)) else enabled
         val remaining = if (needMore) enabled.drop(visible.size) + disabled else emptyList()
@@ -796,11 +764,20 @@ private fun TopStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(metrics.stripHeight)
+                    .then(
+                        if (state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.IOS27)
+                            Modifier
+                                .padding(horizontal = 4.dp)
+                                .clip(RoundedCornerShape(metrics.stripHeight / 2))
+                                .background(colors.key.copy(alpha = colors.key.alpha * 0.35f))
+                        else Modifier
+                    )
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StripIconButton(
                     iconRes = R.drawable.ic_tool_chevron,
+                    description = stringResource(R.string.cd_toggle_toolbar),
                     colors = colors,
                     rotate = if (strip.toolbarOpen) 180f else 0f,
                     filled = false,
@@ -829,6 +806,7 @@ private fun TopStrip(
                             if (needMore) {
                                 StripIconButton(
                                     iconRes = R.drawable.ic_tool_chevron,
+                                    description = stringResource(R.string.cd_more_tools),
                                     colors = colors,
                                     rotate = if (moreOpen) 270f else 90f,
                                     popDelay = visible.size * 16,
@@ -881,6 +859,7 @@ private fun StripIconButton(
     filled: Boolean = true,
     popDelay: Int = -1,
     active: Boolean = false,
+    description: String? = null,
     onClick: () -> Unit
 ) {
     val animScale = LocalAnimScale.current
@@ -924,7 +903,7 @@ private fun StripIconButton(
         ) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = null,
+                contentDescription = description,
                 tint = iconTint,
                 modifier = Modifier
                     .size(if (filled) 23.dp else 22.dp)
@@ -941,7 +920,6 @@ private data class SuggestionSlot(
     val onLongPress: (() -> Unit)? = null
 )
 
-/** اختصار التعبير الحسابي الطويل كي يتسع بالشريط */
 private fun shortExpression(expr: String): String =
     if (expr.length > 22) "…" + expr.takeLast(21) else expr
 
@@ -1248,6 +1226,10 @@ private fun SuggestionSlots(
     }
 
     val latestClip = if (sug.literal.isEmpty() && state.clipboardEnabled) nu.freshClip else null
+    val pasteClip by viewModel.pasteChipClip.collectAsState()
+    val showPasteChip = latestClip == null && sug.literal.isEmpty() && sug.suggestions.isEmpty() &&
+        state.clipboardEnabled && pasteClip != null
+    val isIos27 = state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.IOS27
     val longPressLabel = keyboardString(state.language.rtl, R.string.suggest_remove_action)
 
     fun wordSlot(text: String, bold: Boolean): SuggestionSlot = SuggestionSlot(
@@ -1273,6 +1255,15 @@ private fun SuggestionSlots(
             sug.suggestions.take(2).forEachIndexed { index, word -> add(wordSlot(word, index == 0)) }
         } else {
             sug.suggestions.take(3).forEach { word -> add(wordSlot(word, false)) }
+            if (showPasteChip) {
+                add(
+                    SuggestionSlot(
+                        text = keyboardString(state.language.rtl, R.string.suggest_paste),
+                        bold = false,
+                        onClick = { viewModel.onFreshClipPaste() }
+                    )
+                )
+            }
         }
     }
 
@@ -1311,6 +1302,13 @@ private fun SuggestionSlots(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .then(
+                        if (isIos27) Modifier
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .clip(CircleShape)
+                            .background(colors.key.copy(alpha = 0.35f))
+                        else Modifier
+                    )
                     .clickable { viewModel.onFreshClipPaste() }
                     .padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -1324,7 +1322,10 @@ private fun SuggestionSlots(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (latestClip.isClipImage()) keyboardString(state.language.rtl, R.string.suggest_clip_image)
+                    text = if (latestClip.isClipImage()) keyboardString(
+                        state.language.rtl,
+                        if (isIos27 && nu.freshClipFromScreenshot) R.string.suggest_clip_image_ios27 else R.string.suggest_clip_image
+                    )
                     else if (latestClip.isClipFile()) latestClip.clipDisplayText() + "  \u00B7  " + formatClipBytes(latestClip.clipFileSize())
                     else latestClip.clipDisplayText().replace('\n', ' ').trim().let { t ->
                         if (latestClip.isClipLong()) {
@@ -1343,8 +1344,6 @@ private fun SuggestionSlots(
         if (slots.isEmpty() && latestClip == null) Spacer(Modifier.weight(1f))
     }
 }
-
-// ============================ صفوف المفاتيح ============================
 
 @Composable
 private fun KeyRow(
@@ -1427,7 +1426,7 @@ private fun RowScope.KeyButton(
     val popupPadDp = 4.dp
     val chipWidthPx = with(popupDensity) { chipWidthDp.toPx() }
     val popupPadPx = with(popupDensity) { popupPadDp.toPx() }
-    // موضع يسار الفقاعة نسبةً ليسار المفتاح، مع إبقائها داخل عرض اللوحة
+
     fun popupLeftPx(): Float {
         val n = def.longPressChars.size.coerceAtLeast(1)
         val popupW = chipWidthPx * n + popupPadPx * 2
@@ -1444,17 +1443,17 @@ private fun RowScope.KeyButton(
 
     val shiftOn = def.action == KeyAction.Shift && def.isAccent
     val bg = when {
-        // مفاتيح الصف السفلي (الكرة وزر الإخفاء) تُرسم كدوائر مستقلة داخل CircleKeyVisual
+
         def.plain -> Color.Transparent
         shiftOn -> colors.shiftActive
         def.isAccent -> colors.keyAccent
         pressed && special -> colors.key
-        // مع معاينة الحرف تبقى مفاتيح الحروف بلونها لأن الفقاعة هي التي تُظهر الضغط (مثل iOS)
+
         pressed && !(showPreview && isLetterKey) -> colors.keyPressed
         special -> colors.keySpecial
         else -> colors.key
     }
-    // آيفون: الضغط لحظي واللون يتلاشى بسلاسة عند الرفع
+
     val animBg = animateColorAsState(bg, scaledTween(LocalAnimScale.current, if (pressed) 0 else 120, easing = IosEaseOut), label = "keyBg")
     val bgShape = if (def.plain) RoundedCornerShape(50) else metrics.keyShape
     val textColor = when {
@@ -1465,8 +1464,6 @@ private fun RowScope.KeyButton(
     val shadowColor = colors.keyShadow
     val frostSpec = LocalFrost.current
 
-    // شريط المسافة: ضغطة = مسافة، وضغطة مطوّلة ثم سحب = لوحة لمس لتحريك المؤشر (مثل آيفون).
-    // باقي المفاتيح: ضغط/ضغط مطوّل.
     val tuning = LocalTouchTuning.current
     val gestureModifier = if (isSpace && tuning.spaceAction == SpaceBarAction.CURSOR) {
         Modifier.pointerInput(def, tuning) {
@@ -1482,7 +1479,7 @@ private fun RowScope.KeyButton(
             )
         }
     } else if (isBackspace) {
-        // الحذف: فوري ثم تكرار تلقائي عند الاستمرار بالضغط
+
         Modifier.pointerInput(def, tuning) {
             detectTapGestures(
                 onPress = {
@@ -1495,7 +1492,7 @@ private fun RowScope.KeyButton(
                             while (true) {
                                 currentOnKey(KeyAction.Backspace)
                                 repeats++
-                                // يتسارع الحذف مع طول الضغط (مثل iOS)
+
                                 delay(if (repeats < 10) tuning.backspace.slowRepeat else tuning.backspace.fastRepeat)
                             }
                         }
@@ -1507,8 +1504,7 @@ private fun RowScope.KeyButton(
             )
         }
     } else if (hasAlternates) {
-        // مفاتيح فيها أحرف بديلة (كالحروف المُشكَّلة): ضغطة مطوّلة تفتح فقاعة فوق المفتاح
-        // مباشرة (مثل iOS)، وسحب الإصبع فوقها يُغيّر الحرف المُحدَّد قبل الرفع.
+
         Modifier
             .onSizeChanged { keyBoxWidthPx = it.width }
             .onGloballyPositioned { keyLeftInWindowPx = it.positionInWindow().x }
@@ -1543,8 +1539,7 @@ private fun RowScope.KeyButton(
                 )
             }
     } else {
-        // باقي المفاتيح: ضغطة تُسجَّل عند رفع الإصبع حتى لو تحرّك قليلًا (بدون حدّ الانزلاق)،
-        // لأن detectTapGestures كان يُلغي الضغطة بالكتابة السريعة فتبدو اللوحة "ما بتلحق".
+
         val longPress: (() -> Unit)? = when {
             def.longPressAction != null -> ({ currentOnKey(def.longPressAction) })
             isSpace && tuning.spaceAction == SpaceBarAction.SWITCH_LANGUAGE -> ({ currentOnKey(KeyAction.SwitchLanguage) })
@@ -1553,7 +1548,7 @@ private fun RowScope.KeyButton(
         Modifier.pointerInput(def, tuning) {
             keyGestures(
                 holdMs = tuning.holdMs,
-                // الصوت والاهتزاز لحظة اللمس (مثل آيفون)، والإدخال الفعلي عند الرفع
+
                 onPressedChange = {
                     pressed = it
                     if (it) currentOnDown(def.action)
@@ -1564,9 +1559,8 @@ private fun RowScope.KeyButton(
         }
     }
 
-    // منطقة اللمس تشمل الفراغات بين المفاتيح (تقلّل الضغطات الضائعة)، والشكل المرئي أصغر منها
     val verticalPadding = if (def.plain) 0.dp else metrics.rowSpacing / 2
-    // دائرة الإخفاء تلتصق بالحافة اليمنى بنفس بعد دائرة الكرة عن الحافة اليسرى (تناظر تام)
+
     val endSide = def.action == KeyAction.HideKeyboard || def.action == KeyAction.Mic
     val bottomPos = LocalBottomPos.current
     val edgeCenter = LocalEdgeCenter.current
@@ -1578,13 +1572,11 @@ private fun RowScope.KeyButton(
             .zIndex(if (pressed) 1f else 0f)
             .then(gestureModifier)
             .padding(
-                // منطقة الكرة (96dp) تبدأ عند الحافة بنفس موضع زر النظام المقابل، فيقع مركز الأيقونة
-                // على بعد ~51dp من الحافة اليسرى تمامًا كما يقع مركز سهم الإخفاء من الحافة اليمنى
+
                 start = if (def.plain && !endSide) 0.dp else metrics.keySpacing / 2,
                 end = if (def.plain && endSide) 0.dp else metrics.keySpacing / 2,
                 top = if (def.plain) 0.dp else verticalPadding,
-                // منطقة الكرة (ارتفاعها 42dp) تلتصق بأسفل الصف مع حشوة سفلية تجعل مركزها
-                // على بعد plainCenterFromBottom من أسفل الشاشة = نفس مستوى أزرار شريط التنقل
+
                 bottom = if (def.plain) (plainCenterFromBottom - 24.dp).coerceAtLeast(0.dp) else verticalPadding
             ),
         contentAlignment = if (def.plain) (if (endSide) Alignment.BottomEnd else Alignment.BottomStart) else Alignment.TopStart
@@ -1630,8 +1622,6 @@ private fun RowScope.KeyButton(
             }
         }
 
-        // شكل البالون يُنشأ مرة لكل مفتاح (لا عند كل ضغطة) ويحتفظ بمخططه: كان بناؤه بعمليات Path.combine
-        // عند كل لمسة يسبب تقطيعًا بلحظة الضغط.
         val balloonDensity = LocalDensity.current
         val balloonShape = remember(balloonDensity, metrics) {
             BalloonShape(
@@ -1642,8 +1632,6 @@ private fun RowScope.KeyButton(
             )
         }
 
-        // فقاعة معاينة الحرف بشكل بالون iOS: رأس أعرض من المفتاح يتصل به برقبة، ويغطي المفتاح كله.
-        // بالصف الأول نقصّر الرأس كي لا تقصّه نافذة اللوحة.
         var previewVisible by remember { mutableStateOf(false) }
         LaunchedEffect(pressed) {
             if (pressed) previewVisible = true
@@ -1693,8 +1681,6 @@ private fun RowScope.KeyButton(
             }
         }
 
-        // فقاعة الأحرف البديلة: تظهر فوق المفتاح مباشرة (مثل iOS)، وسحب الإصبع فوقها
-        // بدون رفعه يُنقّل التحديد (الحرف المُظلَّل) قبل تحرير الإصبع.
         if (popupOpen && hasAlternates) {
             val altPop = remember { Animatable(0.85f) }
             val altScale = LocalAnimScale.current
@@ -1743,7 +1729,6 @@ private fun RowScope.KeyButton(
     }
 }
 
-/** شكل بالون معاينة الحرف: رأس مدوّر أعرض من المفتاح + رقبة + قاعدة بشكل المفتاح */
 private class BalloonShape(
     private val insetPx: Float,
     private val keyHeightPx: Float,
@@ -1780,11 +1765,6 @@ private class BalloonShape(
     }
 }
 
-/**
- * إيماءة مفاتيح الأحرف البديلة: ضغطة قصيرة = الحرف الأساسي، وضغطة مطوّلة تفتح فقاعة
- * فوق المفتاح (مثل iOS) ثم السحب فوقها (بدون رفع الإصبع) يُغيّر التحديد، والرفع يُثبّت
- * الحرف المُحدَّد لحظتها.
- */
 internal suspend fun PointerInputScope.alternatesKeyGestures(
     holdMs: Long,
     computeIndex: (Float) -> Int,
@@ -1844,10 +1824,6 @@ internal suspend fun PointerInputScope.alternatesKeyGestures(
     }
 }
 
-/**
- * إيماءة المفتاح العادي: الضغطة تُسجَّل عند رفع الإصبع بدون إلغاء بسبب حركة صغيرة،
- * وتُلغى فقط لو استهلكها حدث آخر (كالكتابة بالسحب). الضغطة المطوّلة (إن وُجدت) تُنفَّذ بعد المهلة.
- */
 internal suspend fun PointerInputScope.keyGestures(
     holdMs: Long = -1L,
     onPressedChange: (Boolean) -> Unit,
@@ -1858,7 +1834,7 @@ internal suspend fun PointerInputScope.keyGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         onPressedChange(true)
         try {
-            // 1 = رُفع الإصبع (ضغطة)، 2 = أُلغيت، null = انتهت مهلة الضغط المطوّل
+
             val timeout = if (onLongPress != null) (if (holdMs > 0L) holdMs else viewConfiguration.longPressTimeoutMillis) else Long.MAX_VALUE
             val outcome: Int? = withTimeoutOrNull(timeout) {
                 var result = 0
@@ -1892,10 +1868,6 @@ internal suspend fun PointerInputScope.keyGestures(
     }
 }
 
-/**
- * إيماءة شريط المسافة: لمسة قصيرة = مسافة. ضغطة مطوّلة = وضع لوحة اللمس: سحب بأي اتجاه يحرّك
- * المؤشر (كل ~10dp أفقيًا = حرف، وكل ~26dp عموديًا = سطر). الحركة قبل انتهاء مهلة الضغط المطوّل تُلغي الإيماءة.
- */
 private suspend fun PointerInputScope.spaceGestures(
     holdMs: Long,
     onPressedChange: (Boolean) -> Unit,
@@ -1909,7 +1881,7 @@ private suspend fun PointerInputScope.spaceGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         onPressedChange(true)
         try {
-            // 1 = رُفع الإصبع (لمسة قصيرة)، 2 = تحرك الإصبع (إلغاء)، null = انتهت المهلة (ضغطة مطوّلة)
+
             val outcome: Int? = withTimeoutOrNull(holdMs) {
                 var result = 0
                 while (result == 0) {
@@ -1959,12 +1931,6 @@ private suspend fun PointerInputScope.spaceGestures(
     }
 }
 
-/**
- * دائرة الصف السفلي (الكرة الأرضية / إخفاء اللوحة). تدرّج خفيف من لون المفاتيح الخاصة مع إطار رفيع
- * وظل سفلي مثل باقي المفاتيح، فتنسجم مع اللوحة وشريط التنقل تحتها، وتنكمش قليلًا عند الضغط.
- * على دائرة الكرة شارة صغيرة بلغة الكتابة الحالية (EN / ع).
- * دائرة الإخفاء بوضع [KeyDefinition.ringOnly] بلا أيقونة لأن سهم النظام يظهر فوقها.
- */
 @Composable
 private fun CircleKeyVisual(def: KeyDefinition, colors: SemoKeyboardColors, pressed: Boolean) {
     val scale by animateFloatAsState(
@@ -2043,7 +2009,7 @@ private fun KeyContent(def: KeyDefinition, textColor: Color, iconSize: Dp) {
         )
     } else {
         val isLetter = def.action is KeyAction.Character
-        // أحجام خطوط المفاتيح ثابتة كآيفون ولا تكبر مع «حجم الخط» بإعدادات الجهاز (كانت الحروف تكبر وتتزاحم)
+
         val fontScale = LocalDensity.current.fontScale
         val keyHeightDp = LocalKeyHeight.current.value
         val labelSize = minOf(when {

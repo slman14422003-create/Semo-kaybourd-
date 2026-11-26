@@ -179,6 +179,46 @@ internal fun BackupBlock() {
     ActionRow(appString(R.string.backup_import)) { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
     HintRow(appString(R.string.backup_import_sub))
     if (status.isNotEmpty()) StatusLine(status, ok)
+    Divider()
+    DictionaryBackupBlock()
+}
+
+@Composable
+internal fun DictionaryBackupBlock() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var ok by remember { mutableStateOf(true) }
+    val exportOk = appString(R.string.backup_export_ok)
+    val exportFail = appString(R.string.backup_export_fail)
+    val importOk = appString(R.string.dict_import_ok)
+    val importFail = appString(R.string.backup_import_fail)
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val done = BackupManager.exportDictionary(context, uri)
+            ok = done
+            status = if (done) exportOk else exportFail
+        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = BackupManager.importDictionary(context, uri)
+            ok = result.ok
+            status = if (result.ok) importOk else importFail
+        }
+    }
+    ActionRow(appString(R.string.dict_export)) { exporter.launch(dictionaryFileName()) }
+    HintRow(appString(R.string.dict_export_sub))
+    Divider()
+    ActionRow(appString(R.string.dict_import)) { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+    HintRow(appString(R.string.dict_import_sub))
+    if (status.isNotEmpty()) StatusLine(status, ok)
+}
+
+private fun dictionaryFileName(): String {
+    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+    return "semo-keyboard-words-$stamp.json"
 }
 
 private fun backupFileName(): String {

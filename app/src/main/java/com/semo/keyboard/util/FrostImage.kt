@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 
-/** خلفية صورة مموّهة مخصّصة للكيبورد — تعمل على كل إصدارات أندرويد (التمويه عبر StackBlur المأخوذ من Blurry). */
 object FrostImage {
     private const val FILE = "blur_bg.jpg"
     private const val STORE_MAX = 1280
@@ -23,7 +22,6 @@ object FrostImage {
 
     private fun file(context: Context) = File(context.applicationContext.filesDir, FILE)
 
-    /** ينسخ الصورة المختارة بحجم معقول ويحفظها داخل التطبيق. */
     fun importFrom(context: Context, uri: Uri): Boolean {
         return try {
             val resolver = context.applicationContext.contentResolver
@@ -47,7 +45,6 @@ object FrostImage {
         synchronized(this) { cacheKey = null; cacheBitmap = null }
     }
 
-    /** يعيد الصورة بعد التشبّع والتمويه (يُستدعى خارج الخيط الرئيسي). */
     fun render(context: Context, stamp: Long, radius: Int, saturation: Float): ImageBitmap? {
         if (stamp == 0L) return null
         val key = "$stamp:$radius:${(saturation * 100).toInt()}"

@@ -84,7 +84,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-/** أقصى عدد أحرف بدفعة لصق واحدة (النص الطويل يُلصق على دفعات كي لا يتجاوز حدّ حجم رسالة Binder) */
 private const val COMMIT_CHUNK = 4_000
 private const val NEURAL_IDLE_MS = 300_000L
 private const val COMMIT_CHUNK_BIG = 24_000
@@ -116,13 +115,6 @@ private const val CLIP_MAX_FAILS = 3
 private const val HTML_CLIP_MAX = 2_000_000
 private val IMG_SRC_REGEX = Regex("""<img[^>]+src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
-/**
- * خدمة لوحة المفاتيح. تستضيف واجهة Compose داخل نافذة الـ IME.
- *
- * أهم نقطة (وهي سبب أن اللوحة ما كانت تظهر): Compose يبحث عن LifecycleOwner و
- * SavedStateRegistryOwner و ViewModelStoreOwner على **جذر النافذة (decorView)** وليس
- * على الـ ComposeView فقط. لذلك نثبّتها على الاثنين، وإلا يفشل التركيب بصمت أو بكراش.
- */
 class SemoKeyboardService :
     InputMethodService(),
     LifecycleOwner,
@@ -143,14 +135,11 @@ class SemoKeyboardService :
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> })
 
-    /** صوت ضغط شبيه بآيفون (مُولَّد برمجيًا) */
     private var clickPlayer: KeyClickPlayer? = null
 
-    /** الصوت والاهتزاز على خيط خلفي كي لا يؤخّرا رسم الضغطة التالية على الخيط الرئيسي */
     private val feedbackThread = HandlerThread("semo-feedback", android.os.Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
     private val feedbackHandler = Handler(feedbackThread.looper)
 
-    /** الاهتزاز بخيط مستقل عن الصوت: توقّف أحدهما (AudioTrack) لا يؤخّر الآخر */
     private val hapticThread = HandlerThread("semo-haptic", android.os.Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
     private val hapticHandler = Handler(hapticThread.looper)
 
@@ -207,10 +196,6 @@ class SemoKeyboardService :
         return task.value
     }
 
-    /**
-     * قراءات حقل الإدخال (getCursorCapsMode...) استدعاءات بين عمليتين تتجمّد حتى يردّ التطبيق؛ كانت تُنفَّذ
-     * على الخيط الرئيسي مع كل ضغطة فتتقطّع الكتابة بالتطبيقات الثقيلة. هلأ تُنفَّذ هنا.
-     */
     private val ioThread = HandlerThread("semo-io").also { it.start() }
     private val ioHandler = Handler(ioThread.looper)
 
@@ -231,7 +216,6 @@ class SemoKeyboardService :
         aiHandler.post { runCatching { com.semo.keyboard.domain.logic.NeuralLm.load(applicationContext) } }
     }
 
-    /** هل يوجد نص محدد؟ نحدّثه من onUpdateSelection بدل سؤال التطبيق (getSelectedText) عند كل حذف */
     @Volatile private var hasSelection = false
     @Volatile private var caretPos = -1
 
@@ -334,14 +318,12 @@ class SemoKeyboardService :
         }
     }
 
-    /** حقل كلمة مرور: لا نسجّل الحافظة ولا نتعلّم كلمات */
     private var passwordField = false
     private var lastCapturedClip: String? = null
     private var lastClipTs = 0L
 
     private var lastShotId = -1L
 
-    /** استطلاع دوري أثناء ظهور اللوحة: بعض الأنظمة (HyperOS/One UI) لا ترسل إشعار تغيّر الحافظة بشكل موثوق */
     private var pollTick = 0
     @Volatile private var pollInterval = POLL_BASE_MS
     private var pollSignature = 0L
@@ -353,10 +335,9 @@ class SemoKeyboardService :
         override fun run() {
             if (::viewModel.isInitialized && SystemClock.uptimeMillis() - lastTypeAt > POLL_IDLE_MS) {
                 captureClipboard()
-                // فحص الحافظة خفيف (بصمة زمن فقط)، لكن فحص لقطات الشاشة يسأل MediaStore فعليًا
-                // (أثقل)؛ نشغّله كل دورتين بدل كل دورة لتخفيف الحمل على التخزين دون تأخير محسوس
+
                 pollTick++
-                if (pollTick % 2 == 0) captureScreenshot(SHOT_POLL_DELAYS)
+                if (pollTick % 5 == 0) captureScreenshot(SHOT_POLL_DELAYS)
             }
             val signature = pollState()
             val typedAt = lastTypeAt
@@ -376,10 +357,6 @@ class SemoKeyboardService :
 
     private class Shot(val id: Long, val uri: android.net.Uri, val mime: String)
 
-    /**
-     * لقطات الشاشة الجديدة (أحدث من آخر لقطة حفظناها) بترتيب الأقدم أولًا. سابقًا كنا نقرأ آخر لقطة واحدة فقط،
-     * فلو التُقطت لقطتان متتاليتان تضيع الأولى. أول مرة (قبل أي لقطة محفوظة) نأخذ أحدث لقطة فقط كي لا نستورد القديم.
-     */
     private fun newScreenshots(): List<Shot> {
         val media = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val cutoff = System.currentTimeMillis() / 1000 - SHOT_WINDOW_S
@@ -431,7 +408,6 @@ class SemoKeyboardService :
         }
     }
 
-    /** لقطة جديدة وصلت أثناء معالجة لقطة سابقة: نعيد الفحص بعد انتهائها بدل أن نتجاهلها */
     @Volatile private var shotRescan = false
 
     private fun captureScreenshot(delaysMs: LongArray = SHOT_POLL_DELAYS) {
@@ -462,14 +438,14 @@ class SemoKeyboardService :
                 val name = withContext(Dispatchers.IO) {
                     runCatching { imageStore.saveFromUri(shot.uri, shot.mime) }.getOrNull()
                 }
-                // لقطة لم تكتمل كتابتها بعد: نتوقف عندها ونعيد المحاولة بعد مهلة دون تخطّيها
+
                 val stored = if (name != null) clipboardRepository.add(clipImageKey(name, shot.mime)) else null
                 if (stored == null) {
                     allSaved = false
                     break
                 }
                 lastShotId = shot.id
-                viewModel.onClipboardCopied(stored)
+                viewModel.onClipboardCopied(stored, true)
             }
             if (allSaved) return
         }
@@ -506,7 +482,6 @@ class SemoKeyboardService :
             contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotObserver)
         }
 
-        // القاموس الكبير (لو نُزِّل) يُحمَّل بخيط خلفي كي لا يؤخّر ظهور اللوحة
         loadHandler.post { runCatching { com.semo.keyboard.domain.logic.AutoCorrect.attach(applicationContext) } }
         loadHandler.post { runCatching { com.semo.keyboard.domain.logic.EmojiSearch.attach(applicationContext) } }
         loadHandler.post { runCatching { com.semo.keyboard.domain.logic.SentenceRules.attach(applicationContext) } }
@@ -543,7 +518,6 @@ class SemoKeyboardService :
         return "t${text.length}:${h.toString(16)}"
     }
 
-    /** يقرأ الحافظة بخيط خلفي (النص الطويل قد يتأخر) ويرجع null لو فاضية أو حساسة */
     private fun readClip(early: ClipData? = null): ClipSnap? {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
         val clip = early ?: cm.primaryClip ?: return null
@@ -600,10 +574,6 @@ class SemoKeyboardService :
         return ClipSnap(textOut, uri, mime, declared, asFile)
     }
 
-    /**
-     * يحفظ آخر شيء نُسخ بسجل الحافظة (إلا بحقول كلمات المرور أو لو علّم التطبيق النص كحساس).
-     * القراءة والحفظ بخيط خلفي مع إعادة محاولة (الحافظة قد لا تكون جاهزة لحظة الإشعار)، والنص الطويل يُحفظ كاملًا بملف.
-     */
     private var clipFailKey: String? = null
     private var clipFailCount = 0
 
@@ -764,13 +734,12 @@ class SemoKeyboardService :
         }.getOrNull()
     }
 
-    /** نوع الصورة: من مزوّد المحتوى أولًا (الأدق)، ثم من وصف المقطع؛ null لو الرابط ليس صورة */
     private fun resolveImageMime(descMime: String?, uri: android.net.Uri): String? {
         val provider = runCatching { contentResolver.getType(uri) }.getOrNull()
             ?.takeIf { it.startsWith("image/") && !it.endsWith("/*") }
         if (provider != null) return provider
         if (descMime != null) return descMime
-        // المزوّد لا يُعلن نوع الملف: نفحص المحتوى فعليًا (لقطات الشاشة من بعض الأنظمة)
+
         return runCatching {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
@@ -893,7 +862,7 @@ class SemoKeyboardService :
         blurApplied = -1
         installViewTreeOwners(composeView)
         window?.window?.decorView?.let { installViewTreeOwners(it) }
-        // نافذة شفافة كي تظهر زوايا اللوحة المدورة بنمط iOS 26
+
         window?.window?.setBackgroundDrawableResource(android.R.color.transparent)
         runCatching { window?.window?.setWindowAnimations(0) }
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -921,10 +890,6 @@ class SemoKeyboardService :
     private var chromeColor = 0
     private var chromeDark: Boolean? = null
 
-    /**
-     * يلوّن شريط التنقل بلون اللوحة ويضبط تباين أيقوناته (زر إخفاء اللوحة ومؤشر الإيماءات).
-     * بدون هذا كانت أيقونات النظام تختلط بلون اللوحة خصوصًا بين الثيم الفاتح والداكن.
-     */
     @Suppress("DEPRECATION")
     private fun applyChrome(panelColor: Int, dark: Boolean) {
         if (panelColor == chromeColor && dark == chromeDark) return
@@ -944,7 +909,6 @@ class SemoKeyboardService :
         view.setViewTreeSavedStateRegistryOwner(this)
     }
 
-    /** لا نريد وضع ملء الشاشة بالوضع الأفقي (كان يخفي اللوحة خلف حقل نصي كبير) */
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -954,7 +918,7 @@ class SemoKeyboardService :
         val inputType = info?.inputType ?: 0
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
         val page = when (inputClass) {
-            // حقول الأرقام والهاتف: لوحة الأرقام 3×4 (أرقام + عمليات + رموز شائعة)، والتاريخ والوقت: صفحة الرموز
+
             InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> KeyboardPage.NUMPAD
             else -> KeyboardPage.LETTERS
         }
@@ -1010,7 +974,7 @@ class SemoKeyboardService :
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         hasSelection = newSelStart != newSelEnd
         caretPos = newSelEnd
-        // نجمع تحديثات المؤشر المتتالية (تصل مع كل حرف) بمهمة واحدة، لأن كل واحدة تكلّف استدعاءات للتطبيق
+
         mainHandler.removeCallbacks(cursorMovedTask)
         mainHandler.postDelayed(cursorMovedTask, 70)
     }
@@ -1043,13 +1007,11 @@ class SemoKeyboardService :
 
     override fun onFinishInput() {
         super.onFinishInput()
-        // لو ما صفّرنا هاد العلم بعد الخروج من حقل كلمة مرور، بيضل عالق true ويمنع التقاط
-        // النسخ من أي تطبيق ثاني لاحقًا (حتى لو مو حقل كلمة مرور إطلاقًا) إلى حين فتح حقل جديد.
+
         passwordField = false
         voiceInput?.cancel()
     }
 
-    /** صور الإيموجي الجاهزة تأخذ عشرات الميغابايت: نحرّرها لما يطلب النظام ذاكرة (اللوحة مخفية) */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
@@ -1114,8 +1076,6 @@ class SemoKeyboardService :
         }
     }
 
-    // ---------- تنفيذ الأوامر على حقل الإدخال ----------
-
     private val bridge = object : InputBridge {
 
         override fun commitText(text: String) {
@@ -1125,8 +1085,7 @@ class SemoKeyboardService :
                 runCatching { ic.commitText(text, 1) }
                 return
             }
-            // النص الطويل (سجلات، أكواد، مقالات): الاتصال بالتطبيق الهدف عبر Binder وحجم الرسالة الواحدة محدود (~1MB)،
-            // فنلصقه على دفعات داخل عملية تحرير واحدة (تراجع واحد) مع تسليم الخيط للواجهة بين كل دفعة كي لا تتجمّد
+
             serviceScope.launch {
                 pasteMutex.withLock { commitChunked(ic, text) }
             }
@@ -1167,8 +1126,7 @@ class SemoKeyboardService :
         override fun deleteBackward() {
             val ic = currentInputConnection ?: return
             runCatching {
-                // لو في نص محدد نحذفه كله، وإلا نرسل DEL حقيقي (يتعامل صح مع الإيموجي وأزواج الـ surrogate).
-                // حالة التحديد تأتينا من onUpdateSelection؛ سؤال التطبيق (getSelectedText) بكل حذف كان يجمّد الواجهة.
+
                 if (hasSelection) {
                     ic.commitText("", 1)
                     hasSelection = false
@@ -1359,7 +1317,7 @@ class SemoKeyboardService :
                     if (ok) return true
                 }
             }
-            // الحقل لا يقبل الصور مباشرة: ننسخها للحافظة ليلصقها المستخدم بتطبيق يدعم ذلك
+
             runCatching {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 lastCapturedClip = uri.toString()
@@ -1491,7 +1449,6 @@ class SemoKeyboardService :
         if (failed && currentInputConnection === ic && start < text.length) pasteViaClipboard(ic, text.substring(start))
     }
 
-    /** احتياط للنص الطويل جدًا: لو رفض التطبيق الدفعات نضعه بالحافظة ونطلب منه اللصق الأصلي */
     private fun pasteViaClipboard(ic: android.view.inputmethod.InputConnection, text: String) {
         runCatching {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1502,7 +1459,6 @@ class SemoKeyboardService :
         }
     }
 
-    /** ينتقل للوحة صوتية مفعّلة بالجهاز (نوع فرعي voice)، وإلا يعرض تنبيهًا */
     @Suppress("DEPRECATION")
     private fun switchToVoiceInput() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager

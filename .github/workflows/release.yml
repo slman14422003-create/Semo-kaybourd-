@@ -95,6 +95,10 @@ jobs:
           echo "### Release ${TAG} (code ${CODE})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build release APK
+        env:
+          SEMO_KS_PASS: ${{ secrets.SEMO_KS_PASS }}
+          SEMO_KS_ALIAS: ${{ secrets.SEMO_KS_ALIAS }}
+          SEMO_KS_KEY_PASS: ${{ secrets.SEMO_KS_KEY_PASS }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Prepare assets

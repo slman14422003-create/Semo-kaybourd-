@@ -3,15 +3,8 @@ package com.semo.keyboard.domain.logic
 import com.semo.keyboard.domain.model.KeyboardLanguage
 import kotlin.math.ln
 
-/**
- * فك الكتابة بالسحب (QuickPath): من قائمة الحروف التي مرّ عليها الإصبع يختار أقرب الكلمات.
- * الشرط: أول حرف وآخر حرف بالكلمة = أول وآخر حرف بالمسار، وباقي حروف الكلمة تظهر بالمسار بنفس الترتيب
- * (الحرف المكرر مثل ll يُعدّ مرة واحدة). الأفضلية للكلمة اللي تغطي أكبر قسم من المسار.
- * منطق بحت بلا Android.
- */
 object SwipeDecoder {
 
-    /** نفس توحيد مفاتيح القاموس (الهمزات والتشكيل اللاتيني) كي تتطابق الكلمة مع حروف المسار */
     private fun norm(c: Char): Char = BigDictionary.normChar(c)
 
     private fun collapse(s: String): String {
@@ -27,7 +20,6 @@ object SwipeDecoder {
         dictionary: List<String>,
         learned: List<String>,
         limit: Int = 3,
-        /** لغة القاموس الكبير المدمج (null = لا نستعمله) */
         language: KeyboardLanguage? = null
     ): List<String> {
         val p = path.mapNotNull { it.firstOrNull()?.let { c -> norm(c) } }
@@ -51,7 +43,6 @@ object SwipeDecoder {
             candidates.add(Candidate(word, coverage * 10.0 + bonus - ln(rank + 2.0) * 0.6))
         }
 
-        /** مرشّح من القاموس الكبير: الهيكل محسوب مسبقًا (لا تطبيع ولا تجميع هنا) */
         fun considerPre(word: String, w: String, rank: Int) {
             if (w.length < 2) return
             var j = 0

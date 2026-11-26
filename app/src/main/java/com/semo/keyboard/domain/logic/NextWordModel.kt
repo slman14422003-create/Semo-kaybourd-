@@ -2,10 +2,6 @@ package com.semo.keyboard.domain.logic
 
 import com.semo.keyboard.domain.model.KeyboardLanguage
 
-/**
- * توقّع الكلمة التالية: أولًا الأزواج التي تعلّمتها اللوحة من كتابتك (الأكثر تكرارًا)، ثم قائمة صغيرة
- * مدمجة بأشهر التراكيب. المفاتيح بصيغة [BigDictionary.key] (أحرف صغيرة وهمزات موحّدة). منطق بحت.
- */
 object NextWordModel {
 
     private val englishSeed: Map<String, List<String>> = mapOf(
@@ -117,10 +113,6 @@ object NextWordModel {
         else -> emptyMap()
     }
 
-    /**
-     * أفضل الكلمات التالية بعد [prev] (و[prev2] قبلها). الترتيب: ما تعلّمته اللوحة من كتابتك (ثلاثي ثم ثنائي)،
-     * ثم نموذج الجمل (مدمج أو منزَّل من مكتبة اللغات)، ثم القائمة الصغيرة المدمجة.
-     */
     private val predictCache = LruCache<List<String>>(192)
 
     fun clearCaches() {
@@ -184,11 +176,6 @@ object NextWordModel {
         return out.toList()
     }
 
-    /**
-     * تتمة الجملة: تبدأ من [seed] (الكلمة التي اختارتها أو كتبتها) وتكمل كلمة بكلمة بأرجح كلمة تالية حتى [maxWords]،
-     * وتتوقف عند نهاية الجملة أو لما تضعف الثقة أو تتكرر الكلمات. تقرأ من كلماتك المتعلَّمة أولًا ثم من نموذج الجمل
-     * ثم من القائمة المدمجة. ترجع الكلمات المولَّدة (تبدأ بـ [seed] لو أُعطي)، أو أقل من كلمتين لو ما في تتمة واثقة.
-     */
     fun phrase(
         language: KeyboardLanguage,
         learned: Map<String, List<String>>,
@@ -216,7 +203,7 @@ object NextWordModel {
                 val best = NgramModel.best(language, prev2, prev)
                 if (best != null) {
                     if (best.eos) break
-                    // أول كلمة نقبلها بثقة أقل، وما بعدها نطلب ثقة أعلى كي لا تتولّد جمل عشوائية
+
                     val need = if (out.isEmpty()) 0.12f else 0.3f
                     if (best.confidence >= need) next = best.word
                 }

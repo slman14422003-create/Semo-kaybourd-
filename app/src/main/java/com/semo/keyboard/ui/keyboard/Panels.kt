@@ -102,6 +102,8 @@ import com.semo.keyboard.domain.logic.ClipKind
 import com.semo.keyboard.domain.model.clipDisplayText
 import com.semo.keyboard.domain.model.clipFileSize
 import com.semo.keyboard.domain.model.clipLongLength
+import com.semo.keyboard.domain.model.isClipFile
+import com.semo.keyboard.domain.model.isClipImage
 import com.semo.keyboard.domain.model.isClipLong
 import com.semo.keyboard.domain.model.EditAction
 import com.semo.keyboard.domain.model.KeyAction
@@ -118,12 +120,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// ============================ أدوات مشتركة ============================
-
-/**
- * زر بنمط iOS بلا موجة (ripple): يمرّر حالة الضغط للمحتوى. يلغي الضغطة لو سحب الإصبع لتمرير قائمة،
- * ويدعم ضغطة مطوّلة اختيارية.
- */
 @Composable
 internal fun PressBox(
     modifier: Modifier = Modifier,
@@ -149,7 +145,6 @@ internal fun PressBox(
     }
 }
 
-/** زر يكرّر عمله عند الاستمرار بالضغط (الحذف، أسهم المؤشر): ينفّذ فورًا ثم يتسارع */
 @Composable
 internal fun RepeatKey(
     modifier: Modifier = Modifier,
@@ -187,7 +182,6 @@ internal fun RepeatKey(
     }
 }
 
-/** شريط سفلي مشترك لصفحات الإيموجي/الحافظة/التحرير بنمط iOS: زر ABC على اليسار + محتوى إضافي */
 @Composable
 internal fun PanelBottomBar(
     arabic: Boolean,
@@ -213,21 +207,17 @@ internal fun PanelBottomBar(
     }
 }
 
-// ============================ الإيموجي ============================
-
-/** يخفي الإيموجي التي لا يملك خط الجهاز رمزًا لها (كي لا تظهر مربعات فارغة) */
 private fun supportedEmojiCategories(): List<EmojiCategory> {
     val paint = Paint()
     return KeyboardLayoutProvider.emojiCategories.map { cat ->
         val ok = cat.emojis.filter { runCatching { paint.hasGlyph(it) }.getOrDefault(true) }
-        // لو الفحص رفض معظم القائمة فهو غير موثوق على هذا الجهاز: نعرض القائمة كاملة
+
         cat.copy(emojis = if (ok.size * 2 >= cat.emojis.size) ok else cat.emojis)
     }.filter { it.emojis.isNotEmpty() }
 }
 
 internal val supportedEmojiCache: List<EmojiCategory> by lazy { supportedEmojiCategories() }
 
-/** رسم احتياطي مباشر بالخط (يُستعمل فقط لو لم تجهز صورة الإيموجي بعد، وللنافذة الصغيرة لدرجات البشرة) */
 private val emojiPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
 private fun DrawScope.drawEmojiGlyph(emoji: String, textSizePx: Float) {
@@ -242,7 +232,6 @@ private fun DrawScope.drawEmojiGlyphAt(emoji: String, cx: Float, cy: Float, text
         canvas.nativeCanvas.drawText(emoji, cx, cy - (fm.ascent + fm.descent) / 2f, p)
     }
 }
-
 
 internal fun toneBase(emoji: String): String = EmojiTones.key(emoji)
 
@@ -298,10 +287,6 @@ private fun buildEmojiSections(
 
 private const val CODE_BASE = 10_000
 
-/**
- * تخطيط صفحات الإيموجي بنمط آيفون: أعمدة أفقية، كل عمود [rows] إيموجي، وكل قسم يبدأ بعمود جديد.
- * كل القياسات بالبكسل. رأس القسم (العنوان) بالأعلى بارتفاع [headerH].
- */
 private class PagerLayout(
     val rows: Int,
     val cellW: Float,
@@ -323,11 +308,9 @@ private class PagerLayout(
         return lo
     }
 
-    /** القسم الذي يعتبر "الحالي" عند هذا الإزاحة (لتمييز أيقونة الفئة بالشريط السفلي) */
     fun sectionAtOffset(offset: Float): Int =
         sectionAtCol(((offset / cellW) + 0.35f).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0)))
 
-    /** رمز الخلية تحت اللمس (قسم * 10000 + فهرس) أو -1 */
     fun hitCode(x: Float, y: Float, offset: Float): Int {
         if (y < headerH) return -1
         val row = ((y - headerH) / cellH).toInt()
@@ -356,7 +339,6 @@ private fun buildPagerLayout(sections: List<EmojiSection>, widthPx: Float, heigh
     return PagerLayout(rows, cellW, cellH, headerH, startCol, counts, col)
 }
 
-/** يرسم الصفحات الظاهرة فقط: Bitmap جاهز لكل إيموجي + عنوان القسم الملتصق بالحافة اليسرى */
 private fun DrawScope.drawEmojiPager(
     layout: PagerLayout,
     sections: List<EmojiSection>,
@@ -366,7 +348,7 @@ private fun DrawScope.drawEmojiPager(
     scaleCode: Int,
     pressScale: Float
 ) {
-    // قراءة رقم النسخة تجعل الرسمة تتجدد تلقائيًا كلما وصلت صور جديدة من الخيط الخلفي
+
     if (EmojiBitmapCache.version.intValue < 0) return
     if (layout.totalCols == 0) return
     val cw = layout.cellW
@@ -376,7 +358,6 @@ private fun DrawScope.drawEmojiPager(
     val lastCol = floor((offset + size.width) / cw).toInt().coerceAtMost(layout.totalCols - 1)
     val firstSection = layout.sectionAtCol(firstCol)
 
-    // تمييز الخلية المضغوطة
     if (pressedCode >= 0) {
         val ps = pressedCode / CODE_BASE
         val pi = pressedCode % CODE_BASE
@@ -491,12 +472,6 @@ private fun EmojiTabs(
     }
 }
 
-/**
- * لوحة الإيموجي بنمط آيفون: صفحات أفقية (4 صفوف) بعنوان قسم صغير بالأعلى، وشريط سفلي فيه ABC وأيقونات
- * الفئات الخطية والحذف. الرسم كله بلوحة رسم واحدة بلا مكوّنات لكل خلية، والصور جاهزة مسبقًا
- * ([EmojiBitmapCache]) فيصير التمرير سلسًا حتى بالسحب السريع. الضغط المطوّل على إيموجي يدعم درجات
- * البشرة يعرض الدرجات.
- */
 @Composable
 internal fun EmojiPanel(
     state: KeyboardUiState,
@@ -507,13 +482,15 @@ internal fun EmojiPanel(
     val arabic = state.language.rtl
     val data by viewModel.panelData.collectAsState()
     val density = LocalDensity.current
-    // "المستخدمة مؤخرًا" تُلتقط مرة عند فتح اللوحة كي لا تتحرك الخلايا تحت الإصبع أثناء الاستعمال
+
     val recents = remember { data.recentEmojis }
     val favorites = remember { data.emojiFavorites }
     val recentTitle = appString(R.string.emoji_recent)
     val favoriteTitle = appString(R.string.emoji_favorites)
-    val sections = remember(arabic, data.emojiTones, recentTitle, favoriteTitle) {
-        buildEmojiSections(supportedEmojiCache, recents, favorites, data.emojiTones, arabic, recentTitle, favoriteTitle)
+    var removedFavorites by remember { mutableStateOf(emptySet<String>()) }
+    val sections = remember(arabic, data.emojiTones, recentTitle, favoriteTitle, removedFavorites) {
+        val shownFavorites = if (removedFavorites.isEmpty()) favorites else favorites.filter { toneBase(it) !in removedFavorites }
+        buildEmojiSections(supportedEmojiCache, recents, shownFavorites, data.emojiTones, arabic, recentTitle, favoriteTitle)
     }
     val scope = rememberCoroutineScope()
 
@@ -528,6 +505,7 @@ internal fun EmojiPanel(
     val maxOffset = if (layout != null) (layout.contentW - viewport.width).coerceAtLeast(0f) else 0f
 
     var offset by remember { mutableFloatStateOf(0f) }
+    if (offset > maxOffset) offset = maxOffset
     var pressedCode by remember { mutableIntStateOf(-1) }
     var picker by remember { mutableStateOf<EmojiPick?>(null) }
 
@@ -537,7 +515,7 @@ internal fun EmojiPanel(
         offset = updated
         updated - old
     }
-    // تكبير الإيموجي المضغوط بنبضة ناعمة، مع الاحتفاظ بآخر خلية ليرجع حجمها بسلاسة بعد الرفع
+
     var scaleCode by remember { mutableIntStateOf(-1) }
     if (pressedCode >= 0) scaleCode = pressedCode
     val pressScale by animateFloatAsState(
@@ -545,7 +523,7 @@ internal fun EmojiPanel(
         animationSpec = scaledSpring(LocalAnimScale.current, dampingRatio = 0.76f, stiffness = 520f),
         label = "emojiPress"
     )
-    // بعد انتهاء الفلنغ نثبّت على أقرب عمود بنابض ناعم (إحساس صفحات iOS بدل التوقف العشوائي)
+
     val baseFling = ScrollableDefaults.flingBehavior()
     val snapFling = remember(layout, baseFling) {
         object : FlingBehavior {
@@ -569,7 +547,6 @@ internal fun EmojiPanel(
         derivedStateOf { layout?.sectionAtOffset(offset) ?: 0 }
     }
 
-    // تحضير صور الإيموجي بالخلفية بدءًا من القسم الظاهر (يُعاد عند تغيّر القسم الحالي)
     LaunchedEffect(sections, currentSection) {
         val count = sections.size
         val order = ArrayList<String>()
@@ -611,7 +588,7 @@ internal fun EmojiPanel(
                                 onPress = { pos ->
                                     val code = layout.hitCode(pos.x, pos.y, offset)
                                     coroutineScope {
-                                        // التمييز يتأخر قليلًا كي لا يومض عند بدء التمرير بالسحب
+
                                         val job = launch {
                                             delay(60)
                                             pressedCode = code
@@ -630,8 +607,15 @@ internal fun EmojiPanel(
                                 onLongPress = { pos ->
                                     val code = layout.hitCode(pos.x, pos.y, offset)
                                     if (code >= 0) {
-                                        val emoji = sections[code / CODE_BASE].emojis[code % CODE_BASE]
-                                        picker = EmojiPick(emoji, skinToneVariants(emoji))
+                                        val section = sections[code / CODE_BASE]
+                                        val emoji = section.emojis[code % CODE_BASE]
+                                        if (section.title == favoriteTitle) {
+                                            viewModel.onSelectionTick()
+                                            viewModel.toggleEmojiFavorite(emoji)
+                                            removedFavorites = removedFavorites + toneBase(emoji)
+                                        } else {
+                                            picker = EmojiPick(emoji, skinToneVariants(emoji))
+                                        }
                                     }
                                 }
                             )
@@ -766,16 +750,8 @@ internal fun EmojiPanel(
     }
 }
 
-// ============================ الحافظة ============================
-
 private val DeleteRed = Color(0xFFFF453A)
 
-/** وسم البطاقة (مفرد): نوع العنصر، ومع النص الطويل يُضاف عدد أحرفه */
-
-/**
- * الحافظة: صف علوي (زر الرجوع للوحة | العنوان | تثبيت (عرض المثبّتة فقط) | حذف غير المثبّت) وتحته شبكة بطاقات
- * بثلاثة أعمدة بارتفاع موحّد. ضغطة = لصق، وضغطة مطوّلة = خياران (تثبيت/حذف) على نفس البطاقة.
- */
 @Composable
 internal fun ClipboardPanel(
     state: KeyboardUiState,
@@ -801,6 +777,9 @@ internal fun ClipboardPanel(
 
     var menuKey by remember { mutableStateOf<String?>(null) }
     val menuItem = menuKey?.let { k -> data.clipItems.firstOrNull { it.text == k } }
+    var confirmClear by remember { mutableStateOf(false) }
+    val hasSearchable = remember(data.clipItems) { data.clipItems.any { !it.text.isClipImage() && !it.text.isClipFile() } }
+    if (confirmClear && !hasUnpinned) confirmClear = false
 
     Box(
         modifier = Modifier
@@ -855,7 +834,7 @@ internal fun ClipboardPanel(
             PressBox(modifier = Modifier.size(width = 52.dp, height = 40.dp), onClick = {
                 if (hasUnpinned) {
                     viewModel.onSelectionTick()
-                    viewModel.onClipClearUnpinned()
+                    confirmClear = !confirmClear
                 }
             }) { _ ->
                 Icon(
@@ -864,6 +843,65 @@ internal fun ClipboardPanel(
                     tint = if (hasUnpinned) colors.text else colors.textMuted,
                     modifier = Modifier.size(26.dp)
                 )
+            }
+        }
+
+        if (confirmClear) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = clipPanelString(arabic, R.string.clip_clear_unpinned),
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                ClipFilterChip(clipPanelString(arabic, R.string.clip_clear_cancel), false, colors) { confirmClear = false }
+                Spacer(Modifier.width(6.dp))
+                ClipFilterChip(clipPanelString(arabic, R.string.clip_clear_confirm), true, colors) {
+                    confirmClear = false
+                    viewModel.onClipClearUnpinned()
+                }
+            }
+        }
+
+        if (hasSearchable && state.clipboardEnabled) {
+            PressBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                onClick = {
+                    viewModel.onSelectionTick()
+                    viewModel.openClipSearch()
+                }
+            ) { _ ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.chip, RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_emoji_search),
+                        contentDescription = null,
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = clipPanelString(arabic, R.string.clip_search_hint),
+                        color = colors.textMuted,
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -1138,10 +1176,6 @@ private fun ClipCard(
     }
 }
 
-/**
- * فقاعة الضغطة المطوّلة على عنصر الحافظة (بنمط قائمة iOS): خلفية معتمة، بطاقة معاينة العنصر بحدّ أزرق،
- * وتحتها فقاعة إجراءات: لصق، تعديل، فتح (للروابط)، تثبيت/إلغاء التثبيت، حذف.
- */
 @Composable
 private fun BoxScope.ClipActionBubble(
     item: ClipItem,
@@ -1302,7 +1336,6 @@ private fun ClipBubbleRow(
     }
 }
 
-/** شريط التعديل بدل شريط الاقتراحات: ✕ إلغاء | النص قيد التعديل | ✓ حفظ (الكتابة تذهب لنص التعديل لا لحقل التطبيق) */
 @Composable
 internal fun ClipEditBar(
     state: KeyboardUiState,
@@ -1415,12 +1448,6 @@ private fun ClipImageThumb(name: String, colors: SemoKeyboardColors) {
     }
 }
 
-// ============================ التحرير ============================
-
-/**
- * لوحة التحرير: صف لتحديد الكل/قص/نسخ/لصق، ثم أسهم المؤشر بشكل حرف T مقلوب (تتكرر عند الاستمرار)
- * مع البداية/النهاية والتراجع/الإعادة.
- */
 @Composable
 internal fun EditPanel(
     state: KeyboardUiState,
@@ -1546,7 +1573,7 @@ private fun RowScope.EditArrowKey(rotation: Float, colors: SemoKeyboardColors, o
 }
 
 @Composable
-private fun clipPanelString(rtl: Boolean, id: Int): String {
+internal fun clipPanelString(rtl: Boolean, id: Int): String {
     val base = LocalContext.current
     return remember(rtl, id) {
         val config = android.content.res.Configuration(base.resources.configuration)

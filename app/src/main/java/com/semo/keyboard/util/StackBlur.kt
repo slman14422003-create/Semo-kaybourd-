@@ -2,11 +2,6 @@ package com.semo.keyboard.util
 
 import android.graphics.Bitmap
 
-/**
- * Stack blur مُحوَّل إلى Kotlin من مشروع Blurry (wasabeef) — Apache License 2.0.
- * الخوارزمية الأصلية: Stack Blur v1.0 لـ Mario Klingemann. لا تحتاج RenderScript فتعمل على كل إصدارات أندرويد.
- * تعدّل الـ Bitmap نفسها (يجب أن تكون قابلة للتعديل ARGB_8888) وتعيدها.
- */
 object StackBlur {
     fun blur(bitmap: Bitmap, radiusIn: Int): Bitmap {
         val radius = radiusIn.coerceIn(0, 50)

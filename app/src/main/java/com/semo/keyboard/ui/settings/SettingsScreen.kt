@@ -108,8 +108,6 @@ import com.semo.keyboard.domain.model.SpaceBarAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-
-/** صفحات الإعدادات: رئيسية بأقسام مرتبة، وكل قسم صفحة فرعية */
 internal enum class SettingsPage { HOME, LANGUAGES, TYPING, SHORTCUTS, APPEARANCE, TOUCH, DOWNLOADS, DICTIONARY, PRIVACY, ABOUT, DIAGNOSTICS, AUTOCORRECT, BLUR }
 
 internal object SettingsDeepLink {
@@ -136,7 +134,7 @@ internal fun SettingsScreen(
         if (deepLink == "diagnostics") page = SettingsPage.DIAGNOSTICS
         if (deepLink != null) SettingsDeepLink.page.value = null
     }
-    // زر الرجوع: من «اختصارات النص» لصفحة الكتابة، ومن أي صفحة أخرى للرئيسية
+
     BackHandler(enabled = page != SettingsPage.HOME) {
         page = if (page == SettingsPage.SHORTCUTS) SettingsPage.TYPING else SettingsPage.HOME
     }
@@ -153,7 +151,7 @@ internal fun SettingsScreen(
             val dir = if (back) AnimatedContentTransitionScope.SlideDirection.End
             else AnimatedContentTransitionScope.SlideDirection.Start
             val spec = tween<IntOffset>(480, easing = com.semo.keyboard.ui.anim.IosPush)
-            // انزلاق فقط (بدون شفافية): طبقة واحدة تتحرّك بالـ GPU فلا تقطيع. الصفحة الداخلة تعلو عند الدخول، وتحت عند الرجوع.
+
             val enter = if (back) slideIntoContainer(dir, spec) { (it * 0.3f).toInt() } else slideIntoContainer(dir, spec)
             val exit = if (back) slideOutOfContainer(dir, spec) else slideOutOfContainer(dir, spec) { (it * 0.3f).toInt() }
             (enter togetherWith exit).apply { targetContentZIndex = if (back) -1f else 1f } using
@@ -189,8 +187,6 @@ internal fun SettingsScreen(
     }
 }
 
-// ---------------- أسماء للعرض ----------------
-
 private fun arabicLayoutLabel(l: ArabicLayout) = when (l) {
     ArabicLayout.STANDARD -> L("قياسي")
     ArabicLayout.ALPHABETIC -> L("أبجدي")
@@ -210,7 +206,6 @@ private fun sizeLabel(s: KeyboardSize) = when (s) {
     KeyboardSize.LARGE -> L("كبير")
 }
 
-/** اسم عنصر شريط الأدوات وأيقونته ولونه بصفحة الإعدادات */
 private fun toolbarItemInfo(item: ToolbarItem): Triple<String, Int, androidx.compose.ui.graphics.Color> = when (item) {
     ToolbarItem.EMOJI -> Triple(L("الإيموجي"), R.drawable.ic_ios_emoji, IconOrange)
     ToolbarItem.CLIPBOARD -> Triple(L("الحافظة"), R.drawable.ic_tool_clipboard, IconBlue)
@@ -244,8 +239,6 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     cursorColor = SemoPalette.Accent
 )
 
-// ---------------- الصفحة الرئيسية ----------------
-
 @Composable
 private fun HomePage(
     repo: SettingsRepository,
@@ -259,6 +252,9 @@ private fun HomePage(
     onOpen: (SettingsPage) -> Unit
 ) {
     var testText by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    val searchIndex = rememberSettingsSearchIndex()
+    val searchResults = remember(searchQuery, searchIndex) { searchSettings(searchIndex, searchQuery) }
     val typingSummary = if (!settings.suggestionsEnabled) {
         L("النص التنبؤي متوقف")
     } else {
@@ -289,6 +285,22 @@ private fun HomePage(
             Column {
                 Text(L("سيمو كيبورد"), color = SemoPalette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(L("الإعدادات"), color = SemoPalette.TextHint, fontSize = 13.sp)
+            }
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            singleLine = true,
+            placeholder = { Text(com.semo.keyboard.ui.appString(R.string.settings_search_hint), color = SemoPalette.TextHint) },
+            colors = fieldColors()
+        )
+        if (searchQuery.isNotBlank()) {
+            SettingsSearchResults(searchResults) { target ->
+                searchQuery = ""
+                onOpen(target)
             }
         }
 
@@ -373,8 +385,6 @@ private fun HomePage(
     }
 }
 
-// ---------------- اللغات والتخطيط ----------------
-
 @Composable
 private fun LanguagesPage(repo: SettingsRepository, settings: SemoSettings, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -437,8 +447,6 @@ private fun LanguagesPage(repo: SettingsRepository, settings: SemoSettings, onBa
         }
     }
 }
-
-// ---------------- الكتابة الذكية ----------------
 
 @Composable
 private fun TypingPage(
@@ -625,8 +633,6 @@ private fun ShortcutsPage(
     }
 }
 
-// ---------------- المظهر والحجم ----------------
-
 @Composable
 private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onBack: () -> Unit, onOpenGlass: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -772,9 +778,9 @@ private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onB
             }
         }
         Section(L("شريط الأدوات")) {
-            // المفعّلة أولًا بترتيبها المحفوظ، ثم المعطّلة
+
             val enabled = settings.toolbarItems
-            val order = enabled + ToolbarItem.values().filter { it !in enabled }
+            val order = enabled + ToolbarItem.entries.filter { it !in enabled }
             order.forEachIndexed { index, item ->
                 val on = item in enabled
                 val info = toolbarItemInfo(item).let {
@@ -792,7 +798,7 @@ private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onB
                     checked = on,
                     canUp = on && index > 0,
                     canDown = on && index < enabled.size - 1,
-                    // لازم يبقى عنصر واحد على الأقل
+
                     canToggle = !(on && enabled.size == 1),
                     onToggle = { scope.launch { repo.setToolbarItems(order.filter { (it in enabled) != (it == item) }) } },
                     onUp = {
@@ -810,7 +816,7 @@ private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onB
             Hint(L("اختر العناصر اللي بدك تظهر لما تفتح شريط الأدوات (السهم الصغير بطرف اللوحة)، ورتّبها بالأسهم."))
         }
         Section(L("الصف السفلي")) {
-            // دائرة إخفاء اللوحة بالصف السفلي (يمين) بمقابل دائرة الكرة الأرضية (يسار)
+
             Block(L("دائرة إخفاء الكيبورد"), R.drawable.ic_ios_hide_keyboard, IconTeal) {
                 Segmented(
                     options = listOf(
@@ -866,8 +872,6 @@ private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onB
         }
     }
 }
-
-// ---------------- اللمس والصوت والاهتزاز ----------------
 
 @Composable
 private fun TouchPage(repo: SettingsRepository, settings: SemoSettings, onBack: () -> Unit) {
@@ -940,7 +944,7 @@ private fun TouchPage(repo: SettingsRepository, settings: SemoSettings, onBack: 
                 scope.launch { repo.setSoundEnabled(it) }
             }
             Divider()
-            // مستوى الصوت: نحرّكه محليًا ونحفظ عند رفع الإصبع، ونشغّل نقرة تجريبية بالمستوى الجديد
+
             var volume by remember(settings.soundVolume) { mutableFloatStateOf(settings.soundVolume) }
             SliderRow(
                 title = L("مستوى الصوت"),
@@ -971,8 +975,6 @@ private fun TouchPage(repo: SettingsRepository, settings: SemoSettings, onBack: 
         }
     }
 }
-
-// ---------------- القاموس والكلمات ----------------
 
 @Composable
 private fun DictionaryPage(learnedRepo: LearnedWordsRepository, learned: List<String>, onBack: () -> Unit, onOpenLanguages: () -> Unit) {
@@ -1123,8 +1125,6 @@ private fun DictionaryPage(learnedRepo: LearnedWordsRepository, learned: List<St
     }
 }
 
-// ---------------- الحافظة والخصوصية ----------------
-
 @Composable
 private fun PrivacyPage(
     repo: SettingsRepository,
@@ -1243,9 +1243,6 @@ private fun PrivacyPage(
     }
 }
 
-// ---------------- حول وإعادة الضبط ----------------
-
-/** حالة شاشة التحقق من التحديثات بإعدادات التطبيق */
 private sealed class UpdateUiState {
     object Checking : UpdateUiState()
     object UpToDate : UpdateUiState()
@@ -1360,7 +1357,6 @@ private fun AboutPage(repo: SettingsRepository, onReplay: () -> Unit, onBack: ()
     }
 }
 
-/** نافذة التحقق من التحديثات: تعرض حالة الفحص/التنزيل/التثبيت فوق باقي الشاشة */
 @Composable
 private fun UpdateDialog(
     state: UpdateUiState,
@@ -1478,7 +1474,6 @@ private fun UpdateProgressBar(indeterminate: Boolean, progress: Float = 0f) {
         )
     }
 }
-
 
 @Composable
 private fun BottomPositionPreview(settings: SemoSettings, repo: SettingsRepository) {

@@ -6,10 +6,6 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-/**
- * النصوص الطويلة بالحافظة (أكواد، مقالات...): ملف نصي لكل عنصر بتخزين التطبيق (مشفّر بقفل الجهاز).
- * اسم الملف = بصمة محتواه، فالنص نفسه لا يتكرر. بهذا يبقى مخزن التفضيلات صغيرًا وسريعًا مهما طال النص.
- */
 class ClipTextStore(context: Context) {
 
     private val app = context.applicationContext

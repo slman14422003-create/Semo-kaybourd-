@@ -79,7 +79,7 @@ private object ForgettingCurve {
     fun prune(list: MutableList<LearnedEntry>, now: Long, max: Int) {
         list.removeAll { effective(it, now) < FLOOR }
         if (list.size <= max) return
-        // يحذف الأضعف دفعة واحدة (بدل مسح القائمة كاملة لكل عنصر زائد) مع إبقاء ترتيب الباقي كما هو
+
         val drop = list.size - max
         val weakest = list.indices.sortedBy { effective(list[it], now) }.take(drop).toHashSet()
         var i = 0
@@ -139,11 +139,6 @@ private class DecayingFixMap(private val source: Map<String, LearnedEntry>) : Ab
         }
 }
 
-/**
- * سجل الحافظة: يُحفظ محليًا فقط، والعناصر المثبّتة لا تُحذف تلقائيًا.
- * يدعم النصوص والروابط والأكواد (القصير بالسجل نفسه، والطويل بملف مستقل عبر [ClipTextStore])
- * والصور (لقطات الشاشة عبر [ClipImageStore]).
- */
 class ClipboardRepository(context: Context) {
 
     private val appContext = context.applicationContext
@@ -398,11 +393,6 @@ class ClipboardRepository(context: Context) {
     }
 }
 
-/**
- * الكلمات وأزواج الكلمات التي تعلّمتها اللوحة من الكتابة (محلية بالكامل، قابلة للمسح).
- * كل كلمة تُحفظ مع عدد مرات استعمالها فتتقدّم الكلمات الأكثر استعمالًا بالاقتراحات، وأزواج
- * (كلمة ← الكلمة التي تلتها) تُستعمل لتوقّع الكلمة التالية.
- */
 class LearnedWordsRepository(context: Context) {
 
     private val appContext = context.applicationContext
@@ -581,16 +571,11 @@ class LearnedWordsRepository(context: Context) {
     private fun decodeFixes(raw: String?, now: Long = ForgettingCurve.nowMinutes()): List<LearnedEntry> =
         decodePairEntries(raw, now).filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
 
-    /** كلمة (بصيغة مفتاح البحث) ← الكلمات التي تلتها مرتبة بالأكثر تكرارًا */
     val bigrams: Flow<Map<String, List<String>>> = store.prefs
         .map { p: LearnedPrefs -> p[pairKey] }
         .distinctUntilChanged()
         .map { raw -> decodePairs(raw) }
 
-    /**
-     * الكلمات التي رفض المستخدم تصحيحها التلقائي صراحةً (بالرجوع عنه مباشرة بالحذف): اللوحة تتعلّم
-     * من هذا الرفض فلا تعيد "تصحيح" نفس الكلمة ثانيةً. مفاتيح بحث (lowercase) لمطابقة بلا حساسية لحالة الأحرف.
-     */
     val ignoredCorrections: Flow<Set<String>> = store.prefs
         .map { p: LearnedPrefs -> p[ignoredKey] }
         .distinctUntilChanged()
@@ -606,7 +591,6 @@ class LearnedWordsRepository(context: Context) {
         }
     }
 
-    /** يسجّل كلمة رفض المستخدم تصحيحها التلقائي (بعد ضغط Backspace فورًا لإرجاعها لأصلها) */
     suspend fun ignoreCorrection(original: String) {
         if (!appContext.isUserStorageUnlocked()) return
         val w = clean(original).lowercase()
@@ -857,7 +841,6 @@ class LearnedWordsRepository(context: Context) {
     private fun encodeRank(list: List<RankEntry>): String =
         list.joinToString(SEP) { it.a + FIELD + it.b + FIELD + it.score + FIELD + it.last }
 
-    /** يمسح الكلمات المتعلَّمة وأزواج التوقّع معًا */
     suspend fun clear() {
         if (!appContext.isUserStorageUnlocked()) return
         store.edit { p ->
@@ -870,7 +853,6 @@ class LearnedWordsRepository(context: Context) {
         }
     }
 
-    /** يحذف كلمة واحدة فقط (مثلًا كلمة غلط تعلّمتها اللوحة بالخطأ)، مع أي زوج توقّع مرتبط فيها */
     suspend fun removeWord(word: String) {
         if (!appContext.isUserStorageUnlocked()) return
         val w = clean(word)
@@ -933,8 +915,7 @@ class LearnedWordsRepository(context: Context) {
     }
 
     private companion object {
-        // التعلّم بلا سقف عملي: الكلمة تزول فقط بالنسيان التدريجي (ForgettingCurve) أو بحذف المستخدم لها.
-        // الأرقام أدناه صمّام أمان ضخم فقط كي لا ينتفخ التخزين بلا حدّ لو حدث خلل.
+
         const val MAX_WORDS = 1_000_000
         const val MAX_PAIRS = 1_000_000
         const val MAX_IGNORED = 20_000
@@ -949,7 +930,6 @@ class LearnedWordsRepository(context: Context) {
     }
 }
 
-/** الاختصارات النصية التي يضيفها المستخدم (omw ← On my way!): محلية ومشفّرة مع باقي بيانات المستخدم */
 class ShortcutsRepository(context: Context) {
 
     private val appContext = context.applicationContext
@@ -961,7 +941,6 @@ class ShortcutsRepository(context: Context) {
         .distinctUntilChanged()
         .map { raw -> decode(raw) }
 
-    /** يرجع false لو الاختصار أو النص غير صالح (الاختصار حروف فقط حتى 15 حرفًا، والنص حتى 200) */
     suspend fun add(abbr: String, expansion: String): Boolean {
         val a = abbr.trim()
         val e = expansion.trim().replace(SEP, " ").replace(FIELD, " ")

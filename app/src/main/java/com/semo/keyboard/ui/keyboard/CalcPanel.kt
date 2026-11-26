@@ -26,10 +26,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,24 +56,21 @@ import java.math.BigDecimal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// ============================ حالة الحاسبة ============================
-
-/**
- * جلسة الحاسبة العلمية: التعبير يُخزَّن بحروف ثابتة (أرقام لاتينية، × ÷ −) وتتغيّر أرقام العرض فقط حسب الإعدادات.
- * الحساب بدقة BigDecimal (40 خانة داخليًا) ويُعرض الناتج بـ 15 خانة معنوية.
- */
 class CalcSession {
     var expr by mutableStateOf("")
     var degrees by mutableStateOf(true)
     var second by mutableStateOf(false)
-    /** ناتج آخر ضغطة على = (null قبلها أو بعد تعديل التعبير) */
     var shown by mutableStateOf<String?>(null)
     var error by mutableStateOf<Boolean?>(null)
     var evaluated by mutableStateOf(false)
     var errorTick by mutableStateOf(0)
+    val history = mutableStateListOf<String>()
     private var ans: BigDecimal = BigDecimal.ZERO
 
-    /** الناتج الحي أثناء الكتابة (null لو التعبير غير مكتمل) */
+    private companion object {
+        const val HISTORY_MAX = 10
+    }
+
     fun live(): String? {
         if (evaluated) return shown
         if (expr.isBlank()) return null
@@ -130,6 +130,11 @@ class CalcSession {
                 shown = CalcEngine.format(r.value)
                 error = null
                 evaluated = true
+                shown?.let { text ->
+                    history.remove(text)
+                    history.add(0, text)
+                    while (history.size > HISTORY_MAX) history.removeAt(history.size - 1)
+                }
             }
             is CalcEngine.Outcome.Fail -> {
                 shown = null
@@ -139,8 +144,6 @@ class CalcSession {
         }
     }
 }
-
-// ============================ الواجهة ============================
 
 private enum class CKind { FUNC, DIGIT, OP, DELETE, CLEAR, EQUALS, SECOND }
 
@@ -173,10 +176,6 @@ private val CalcRows: List<List<CK>> = listOf(
 
 private val DeleteInk = Color(0xFFFF453A)
 
-/**
- * لوحة الحاسبة العلمية: مربع الحساب بدل شريط الأدوات (التعبير + الناتج الحي + DEG/RAD)،
- * ثم شبكة 7×5 (دوال علمية | أرقام | عمليات)، وشريط سفلي فيه «أبج» وزر إدراج الناتج بالحقل.
- */
 @Composable
 internal fun CalcPanel(
     state: KeyboardUiState,
@@ -197,6 +196,10 @@ internal fun CalcPanel(
     ) {
         CalcDisplay(calc, state.arabicDigits, arabic, colors, keyRadius, viewModel)
         Spacer(Modifier.height(vGap))
+        if (calc.history.isNotEmpty()) {
+            CalcHistoryRow(calc.history, state.arabicDigits, colors, viewModel)
+            Spacer(Modifier.height(vGap))
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -221,6 +224,33 @@ internal fun CalcPanel(
             Spacer(Modifier.weight(1f))
             val result = calc.live()
             val ready = result != null
+            PressBox(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .height(36.dp)
+                    .width(76.dp),
+                onClick = {
+                    if (result != null) viewModel.onClipCopy(displayNumber(result, state.arabicDigits))
+                }
+            ) { pressed ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (pressed) colors.keyPressed else colors.keySpecial,
+                            RoundedCornerShape(10.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = clipPanelString(arabic, R.string.calc_copy_result),
+                        color = if (ready) colors.text else colors.textMuted,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
             PressBox(
                 modifier = Modifier
                     .padding(end = 2.dp)
@@ -251,6 +281,50 @@ internal fun CalcPanel(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalcHistoryRow(
+    history: List<String>,
+    arabicDigits: Boolean,
+    colors: SemoKeyboardColors,
+    viewModel: KeyboardViewModel
+) {
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items(history.toList(), key = { it }) { value ->
+            val shown = displayNumber(value, arabicDigits)
+            PressBox(
+                modifier = Modifier.height(32.dp),
+                onClick = {
+                    viewModel.onSelectionTick()
+                    viewModel.onCalcInsert(shown)
+                }
+            ) { pressed ->
+                Box(
+                    modifier = Modifier
+                        .height(28.dp)
+                        .background(if (pressed) colors.keyPressed else colors.chip, RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = shown,
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(textDirection = TextDirection.Ltr)
                     )
                 }
             }

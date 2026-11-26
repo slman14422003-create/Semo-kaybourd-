@@ -77,10 +77,6 @@ object AutoCorrect {
 
     private val english: Map<String, String> = englishBase + englishMore
 
-    /**
-     * يصلح الضغط الخاطئ على Caps Lock: «hELLO» ← «Hello». نتحقق أن الصورة المصغّرة كلمة إنجليزية صالحة
-     * حتى لا نمسّ أسماء مثل iPhone وmRNA وeBay.
-     */
     private fun capsLockSlip(word: String): String? {
         if (word.length < 4 || !word[0].isLowerCase()) return null
         val rest = word.substring(1)
@@ -91,7 +87,6 @@ object AutoCorrect {
     }
 
     private const val ARABIC_ASSET = "dict/ar_fix.txt"
-    /** يُولَّد آليًا بـ tools/build_ar_fix.py عبر GitHub Actions؛ التصحيحات اليدوية أعلاه تتغلّب عليه عند التعارض */
     private const val ARABIC_AUTO_ASSET = "dict/ar_fix_auto.txt"
     private const val MIN_STEM = 4
     private val prefixes = listOf("وب", "ول", "وك", "و", "ب", "ل", "ك")
@@ -102,7 +97,7 @@ object AutoCorrect {
     fun attach(context: Context) {
         if (arabic.isNotEmpty()) return
         val loaded = HashMap<String, String>(4096)
-        // المولَّد أولًا ثم اليدوي فوقه، فتتغلّب التصحيحات اليدوية عند التعارض
+
         for (asset in listOf(ARABIC_AUTO_ASSET, ARABIC_ASSET)) {
             runCatching {
                 context.applicationContext.assets.open(asset).bufferedReader(Charsets.UTF_8).useLines { lines ->

@@ -14,21 +14,23 @@ android {
         applicationId = "com.semo.keyboard"
         minSdk = 26
         targetSdk = 37
-        versionCode = 83
-        versionName = "3.30.9"
+        versionCode = 84
+        versionName = "3.31.0"
         ndk {
             debugSymbolLevel = "NONE"
             if (!providers.gradleProperty("includeX86").isPresent) abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
     val semoKeystore = file("semo-release.p12")
-    if (semoKeystore.exists()) {
+    val semoStorePass: String? = System.getenv("SEMO_KS_PASS")?.takeIf { it.isNotEmpty() }
+    val semoSigningReady = semoKeystore.exists() && semoStorePass != null
+    if (semoSigningReady) {
         signingConfigs {
             create("semo") {
                 storeFile = semoKeystore
-                storePassword = System.getenv("SEMO_KS_PASS") ?: "semokeyboard"
-                keyAlias = System.getenv("SEMO_KS_ALIAS") ?: "semo"
-                keyPassword = System.getenv("SEMO_KS_KEY_PASS") ?: System.getenv("SEMO_KS_PASS") ?: "semokeyboard"
+                storePassword = semoStorePass
+                keyAlias = System.getenv("SEMO_KS_ALIAS")?.takeIf { it.isNotEmpty() } ?: "semo"
+                keyPassword = System.getenv("SEMO_KS_KEY_PASS")?.takeIf { it.isNotEmpty() } ?: semoStorePass
                 storeType = "pkcs12"
             }
         }
@@ -63,14 +65,14 @@ android {
 
     buildTypes {
         debug {
-            if (semoKeystore.exists()) signingConfig = signingConfigs.getByName("semo")
+            if (semoSigningReady) signingConfig = signingConfigs.getByName("semo")
         }
         release {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (semoKeystore.exists()) signingConfigs.getByName("semo") else signingConfigs.getByName("debug")
+            signingConfig = if (semoSigningReady) signingConfigs.getByName("semo") else signingConfigs.getByName("debug")
         }
     }
 

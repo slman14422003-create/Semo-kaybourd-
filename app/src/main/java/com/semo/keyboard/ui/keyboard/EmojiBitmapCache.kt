@@ -8,16 +8,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/**
- * مخزن صور الإيموجي الجاهزة.
- *
- * سبب تقطيع التمرير بلوحات الإيموجي عمومًا: كل إيموجي جديد يظهر بالشاشة يحتاج أن يفكّ المعالج خط الإيموجي
- * الملوّن (صورة PNG مضمّنة بالخط) ويصغّرها ويرسمها داخل مسار الرسم نفسه، وعند التمرير السريع يظهر عشرات
- * الرموز الجديدة بكل إطار فيتجاوز الإطار زمنه.
- *
- * الحل: نرسم كل إيموجي مرة واحدة على خيط خلفي إلى Bitmap جاهز بحجمه النهائي ونحتفظ به، وعند التمرير نرسم
- * Bitmap فقط (عملية رخيصة جدًا). التحضير المسبق يبدأ من القسم الظاهر ويمتد لبقية الأقسام.
- */
 internal object EmojiBitmapCache {
 
     private const val GLYPH_DP = 28f
@@ -33,13 +23,10 @@ internal object EmojiBitmapCache {
     @Volatile private var bitmapPx = 0
     @Volatile private var glyphEmPx = 0f
 
-    /** يزيد كلما وصلت صور جديدة، تقرؤه عملية الرسم فتُعاد الرسمة تلقائيًا */
     val version = mutableIntStateOf(0)
 
-    /** حجم رمز الإيموجي بالبكسل (للرسم الاحتياطي لو لم تجهز صورته بعد) */
     val emPx: Float get() = glyphEmPx
 
-    /** يضبط حجم الصور حسب كثافة الشاشة (ويمسح المخزن لو تغيّرت الكثافة) */
     fun configure(density: Float) {
         val em = GLYPH_DP * density
         val px = (em * 1.14f).toInt().coerceAtLeast(24)
@@ -58,7 +45,6 @@ internal object EmojiBitmapCache {
 
     fun sizeBytes(): Long = cache.size().toLong()
 
-    /** يحضّر الصور بالترتيب المعطى (الأقرب لما يراه المستخدم أولًا) ويتوقف فور إلغاء المهمة */
     suspend fun prefetch(order: List<String>) {
         var added = 0
         var seen = 0

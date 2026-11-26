@@ -2,28 +2,16 @@ package com.semo.keyboard.domain.logic
 
 import com.semo.keyboard.domain.model.KeyboardLanguage
 
-/**
- * قاموس كبير (عشرات آلاف الكلمات مرتبة حسب الشيوع) يُحمَّل من ملفات على الجهاز تنزّلها شاشة الإعدادات،
- * ويُدمج مع القوائم المدمجة الصغيرة بالإكمال التلقائي وفك الكتابة بالسحب.
- *
- * للسرعة: فهرس مرتّب أبجديًا للبحث بالبادئة بالتنصيف (بدل المرور على كل الكلمات بكل ضغطة)، وفهرس
- * "هيكل الكلمة" مقسّم حسب (أول حرف، آخر حرف) لفك السحب. منطق بحت بلا Android.
- */
 object BigDictionary {
 
     private class Index(
-        /** الكلمات بترتيب الشيوع (الأولى = الأشيع) */
         val words: Array<String>,
-        /** مفتاح البحث لكل كلمة (أحرف صغيرة + توحيد الهمزات) */
         val keys: Array<String>,
-        /** أرقام الكلمات مرتبة أبجديًا حسب المفتاح */
         val order: IntArray,
-        /** هيكل الكلمة لفك السحب (أحرف موحّدة بلا تكرار متتالٍ) */
         val skeletons: Array<String>,
         val buckets: HashMap<Int, IntArray>
     )
 
-    /** فهرس لكل لغة محمَّلة (تُحمَّل اللغات المفعّلة فقط كي لا تتضخّم الذاكرة) */
     private val indices = java.util.concurrent.ConcurrentHashMap<KeyboardLanguage, Index>()
 
     private fun indexOf(language: KeyboardLanguage): Index? = indices[language]
@@ -32,7 +20,6 @@ object BigDictionary {
 
     fun isLoaded(language: KeyboardLanguage): Boolean = size(language) > 0
 
-    /** ترتيب الكلمة بقائمة الشيوع (0 = الأشيع) أو -1 لو غير موجودة. الهمزات والحروف الكبيرة لا تؤثر */
     fun rankOf(word: String, language: KeyboardLanguage): Int {
         val idx = indexOf(language) ?: return -1
         val p = key(word)
@@ -43,11 +30,10 @@ object BigDictionary {
             val mid = (lo + hi) ushr 1
             if (idx.keys[idx.order[mid]] < p) lo = mid + 1 else hi = mid
         }
-        // الترتيب مستقر: أول تطابق هو أصغر رقم (الأشيع) بين الكلمات المتطابقة المفتاح
+
         return if (lo < idx.order.size && idx.keys[idx.order[lo]] == p) idx.order[lo] else -1
     }
 
-    /** الكلمة بصيغتها الأصلية (بالهمزات) عند ترتيبها [rank] */
     fun wordAt(rank: Int, language: KeyboardLanguage): String? = indexOf(language)?.words?.getOrNull(rank)
 
     fun clear(language: KeyboardLanguage) {
@@ -69,17 +55,12 @@ object BigDictionary {
         return lo < idx.order.size && idx.keys[idx.order[lo]].startsWith(p)
     }
 
-    /** يبني الفهرس من قائمة مرتبة حسب الشيوع (ثقيل نسبيًا: يُستدعى بخيط خلفي) */
     fun setWords(language: KeyboardLanguage, words: List<String>) {
         indices[language] = build(words)
         SpellIndex.invalidate(language)
         ModelVersion.bump()
     }
 
-    /**
-     * توحيد الحرف لمفتاح البحث: أحرف صغيرة، توحيد الهمزات العربية والياء والكاف الفارسيتين،
-     * وإزالة التشكيل اللاتيني (café ← cafe) كي تُقترح الكلمة بحروفها الصحيحة حتى لو كُتبت بلا تشكيل.
-     */
     fun normChar(c: Char): Char = when (c) {
         'أ', 'إ', 'آ', 'ٱ' -> 'ا'
         'ؤ' -> 'و'
@@ -102,7 +83,6 @@ object BigDictionary {
         else -> c.lowercaseChar()
     }
 
-    /** مفتاح البحث: أحرف صغيرة + توحيد الهمزات الشائعة + حذف التشكيل والتطويل */
     fun key(s: String): String {
         val sb = StringBuilder(s.length)
         for (c in s) {
@@ -140,7 +120,6 @@ object BigDictionary {
         return Index(words, keys, order, skeletons, buckets)
     }
 
-    /** أشيع [limit] كلمات تبدأ بـ [prefix] (وأطول منه) */
     fun complete(prefix: String, language: KeyboardLanguage, limit: Int): List<String> {
         val idx = indexOf(language) ?: return emptyList()
         val p = key(prefix)
@@ -172,7 +151,6 @@ object BigDictionary {
         return List(found) { idx.words[best[it]] }
     }
 
-    /** يمرّ على الكلمات التي هيكلها يبدأ بـ [first] وينتهي بـ [last] (مرشّحات فك السحب) */
     fun forEachSwipeCandidate(
         first: Char,
         last: Char,

@@ -51,24 +51,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
-/** مخزن الحافظة والكلمات المتعلَّمة: بالتخزين المشفّر (CE) كي لا يُقرأ قبل فك قفل الجهاز */
 internal val Context.semoDataStore by preferencesDataStore(
     name = "semo_keyboard_settings",
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
-/**
- * هل فُكّ قفل المستخدم منذ تشغيل الجهاز؟ قبل ذلك (Direct Boot) التخزين المشفّر غير متاح ولا يجوز لمسه.
- * الخدمة معلَّمة directBootAware كي تعمل اللوحة على شاشة القفل بعد إعادة التشغيل، وبهذا لا تظهر
- * رسالة «بعد إعادة التشغيل لن يعمل التطبيق حتى تفتح القفل» عند تفعيلها.
- */
 internal fun Context.isUserStorageUnlocked(): Boolean =
     (getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked ?: true
 
-/**
- * تفضيلات التخزين المشفّر: قبل فك القفل تُصدر قيمًا فارغة (الافتراضية) ثم تنتقل تلقائيًا للبيانات
- * الحقيقية بمجرد فك القفل.
- */
 internal fun Context.credentialPrefsFlow(): Flow<Preferences> {
     val app = applicationContext
     return flow {
@@ -88,12 +78,6 @@ private val settingsStoreLock = Any()
 @Volatile
 private var settingsStoreRef: DataStore<Preferences>? = null
 
-/**
- * مخزن الإعدادات (الثيم، اللغة، الترتيب...) بالتخزين المحمي بالجهاز (DE) كي تعمل اللوحة بإعداداتها
- * حتى قبل فك قفل الجهاز. إعدادات النسخ القديمة تُنقل مرة واحدة من التخزين المشفّر، **دون** الحافظة
- * والكلمات المتعلَّمة (تبقى مشفّرة).
- * ملاحظة: مسار الملف يُبنى يدويًا لأن applicationContext لسياق DE يرجع التطبيق نفسه (تخزين CE).
- */
 internal fun Context.semoSettingsStore(): DataStore<Preferences> {
     val app = applicationContext
     return settingsStoreRef ?: synchronized(settingsStoreLock) {
@@ -105,7 +89,6 @@ internal fun Context.semoSettingsStore(): DataStore<Preferences> {
     }
 }
 
-/** ينقل مفاتيح الإعدادات القديمة من مخزن CE إلى مخزن DE (يستثني الحافظة والكلمات المتعلَّمة) */
 private class LegacySettingsMigration(private val app: Context) : DataMigration<Preferences> {
     private val excludedKeys = setOf("clipboard_items", "learned_words")
 
@@ -128,15 +111,14 @@ private class LegacySettingsMigration(private val app: Context) : DataMigration<
     override suspend fun cleanUp() = Unit
 }
 
-/** عناصر شريط الأدوات المحفوظة (CSV بالترتيب)؛ لو لا شيء محفوظ أو القائمة فارغة نرجع للكل */
 private fun decodeToolbar(raw: String?, translateSeen: Boolean, voiceSeen: Boolean): List<ToolbarItem> {
-    if (raw == null) return ToolbarItem.values().toList()
+    if (raw == null) return ToolbarItem.entries.toList()
     var list = raw.split(',').mapNotNull { n -> runCatching { enumValueOf<ToolbarItem>(n) }.getOrNull() }.distinct()
-    if (list.isEmpty()) return ToolbarItem.values().toList()
+    if (list.isEmpty()) return ToolbarItem.entries.toList()
     if (!translateSeen && ToolbarItem.TRANSLATE !in list) list = list + ToolbarItem.TRANSLATE
     if (!voiceSeen && ToolbarItem.VOICE !in list) list = list + ToolbarItem.VOICE
-    // عنصر الحاسبة الجديد: يظهر تلقائيًا لمن لم يحذف أي عنصر من شريطه
-    val others = ToolbarItem.values().filter { it != ToolbarItem.CALC && it != ToolbarItem.TRANSLATE && it != ToolbarItem.VOICE }
+
+    val others = ToolbarItem.entries.filter { it != ToolbarItem.CALC && it != ToolbarItem.TRANSLATE && it != ToolbarItem.VOICE }
     if (ToolbarItem.CALC !in list && others.all { it in list }) return list + ToolbarItem.CALC
     return list
 }
@@ -153,7 +135,6 @@ private fun decodeVariants(raw: String?): Map<String, String> =
         if (i > 0 && i < pair.length - 1) pair.substring(0, i) to pair.substring(i + 1) else null
     }.toMap()
 
-/** اللغات المفعّلة المحفوظة (CSV بالترتيب)؛ لو لا شيء محفوظ نرجع للإنكليزي والعربي */
 private fun decodeLanguages(raw: String?): List<KeyboardLanguage> {
     val default = listOf(KeyboardLanguage.ENGLISH, KeyboardLanguage.ARABIC)
     if (raw == null) return default
@@ -164,10 +145,6 @@ private fun decodeLanguages(raw: String?): List<KeyboardLanguage> {
 private inline fun <reified T : Enum<T>> String?.toEnumOr(default: T): T =
     this?.let { s -> runCatching { enumValueOf<T>(s) }.getOrNull() } ?: default
 
-/**
- * مصدر الحقيقة الوحيد للتفضيلات. التطبيق واللوحة (خدمة الـ IME) يشتركان بنفس الـ DataStore،
- * فأي تغيير بالإعدادات ينعكس فورًا على اللوحة.
- */
 class SettingsRepository(context: Context) {
 
     private val appCtx = context.applicationContext
@@ -261,6 +238,7 @@ class SettingsRepository(context: Context) {
         val TRANSLATE_TARGET = stringPreferencesKey("translate_target")
         val TRANSLATE_RECENTS = stringPreferencesKey("translate_recents")
         val TOOLBAR_TRANSLATE_SEEN = booleanPreferencesKey("toolbar_translate_seen")
+        val TRANSLATE_CONSENT = booleanPreferencesKey("translate_consent")
         val TOOLBAR_VOICE_SEEN = booleanPreferencesKey("toolbar_voice_seen")
         val HIDE_APP_ICON = booleanPreferencesKey("hide_app_icon")
     }
@@ -370,6 +348,8 @@ class SettingsRepository(context: Context) {
         val hide = store.data.first()[Keys.HIDE_APP_ICON] ?: false
         com.semo.keyboard.util.AppIconVisibility.setIconVisible(appCtx, !hide)
     }
+    suspend fun translateConsentGiven(): Boolean = store.data.first()[Keys.TRANSLATE_CONSENT] ?: false
+    suspend fun setTranslateConsent(v: Boolean) { store.edit { it[Keys.TRANSLATE_CONSENT] = v } }
     suspend fun setAppLanguage(language: AppLanguage) { store.edit { it[Keys.APP_LANGUAGE] = language.name } }
     suspend fun setAutoCacheClear(v: Boolean) { store.edit { it[Keys.AUTO_CACHE_CLEAR] = v } }
     suspend fun setKeyboardTheme(theme: KeyboardTheme) { store.edit { it[Keys.KEYBOARD_THEME] = theme.name } }
@@ -493,18 +473,16 @@ class SettingsRepository(context: Context) {
     suspend fun setGlassOpacity(v: Float) { store.edit { it[Keys.GLASS_OPACITY] = v.coerceIn(0.35f, 1f) } }
     suspend fun setAnimationSpeed(v: AnimationSpeed) { store.edit { it[Keys.ANIMATION_SPEED] = v.name } }
 
-    /** اللغات التي تدور عليها الكرة الأرضية؛ لا تُترك القائمة فارغة أبدًا */
     suspend fun setEnabledLanguages(v: List<KeyboardLanguage>) {
         val list = v.distinct().ifEmpty { listOf(KeyboardLanguage.ENGLISH) }
         store.edit { p ->
             p[Keys.ENABLED_LANGUAGES] = list.joinToString(",") { it.name }
-            // لو اللغة الحالية انحذفت من القائمة ننتقل لأولى اللغات المفعّلة
+
             val current = p[Keys.LANGUAGE].toEnumOr(KeyboardLanguage.ENGLISH)
             if (current !in list) p[Keys.LANGUAGE] = list.first().name
         }
     }
 
-    /** يعيد كل الإعدادات للافتراضي، ويُبقي إكمال الدليل واللغة الحالية والإيموجي الأخيرة */
     suspend fun resetToDefaults() {
         store.edit { p ->
             val onboarding = p[Keys.ONBOARDING]

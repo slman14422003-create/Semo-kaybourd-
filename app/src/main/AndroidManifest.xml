@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- يعلن أن التطبيق يوفّر لوحة مفاتيح (IME) -->
     <uses-feature
         android:name="android.software.input_methods"
         android:required="true" />
 
-    <!-- الاهتزاز الخفيف عند الضغط على المفاتيح (الصلاحية الوحيدة المطلوبة، وهي عادية ولا تُسأل من المستخدم) -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -22,11 +20,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
-    <!-- للزر اليدوي «تنزيل القاموس الكبير» وللتحقق من التحديثات بإعدادات التطبيق فقط؛ خدمة لوحة المفاتيح نفسها لا تتصل بالإنترنت -->
+    <!-- Network is used by dictionary download, update check and, only after user consent, translation -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- تثبيت تحديث التطبيق المُنزَّل من ريليس جيتهاب (يُطلب من المستخدم عند أول استخدام فقط) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -42,7 +39,6 @@
 
         <!-- Semo ecosystem: what this app is, so the other Semo apps can find and use it -->
         <meta-data android:name="app.semo.ROLE" android:value="keyboard" />
-
 
         <activity
             android:name=".ui.MainActivity"
@@ -60,9 +56,6 @@
             </intent-filter>
         </activity>
 
-        <!-- alias منفصل حامل أيقونة الإطلاق: تعطيله (AppIconVisibility) يخفي أيقونة
-             التطبيق من الشاشة الرئيسية وشاشة التطبيقات دون التأثير على MainActivity نفسه
-             أو على خدمة لوحة المفاتيح. -->
         <activity-alias
             android:name=".ui.MainActivityLauncher"
             android:targetActivity=".ui.MainActivity"
@@ -99,7 +92,6 @@
                 android:resource="@xml/method" />
         </service>
 
-        <!-- مشاركة صور الحافظة المحفوظة مع التطبيق الذي نلصق فيه (commitContent) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.clipfiles"

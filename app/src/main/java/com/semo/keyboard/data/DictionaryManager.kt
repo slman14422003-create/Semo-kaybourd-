@@ -16,18 +16,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** ما تم تنزيله للغة: كلمات القاموس، وعدد الجمل التي بُني منها نموذج التتمة (0 = لا نموذج منزَّل) */
 data class DownloadInfo(val words: Int, val sentences: Int)
 
-/**
- * مكتبة اللغات: يحمّل القاموس المدمج (كلمات شائعة عربية وإنكليزية + قائمة 114 ألف كلمة إنكليزية صالحة للتدقيق
- * من assets، تعمل بدون إنترنت) ونموذج الجمل المدمج، ثم يدمج معهما ما نزّله المستخدم لأي لغة.
- *
- * لكل لغة يُنزَّل ملفان بضغطة واحدة من إعدادات التطبيق (خدمة لوحة المفاتيح نفسها لا تتصل بالإنترنت):
- *  - قاموس مرتّب بالشيوع حتى 100 ألف كلمة: FrequencyWords من ترجمات OpenSubtitles (رخصة CC-BY-SA 4.0)،
- *  - جمل حقيقية من Tatoeba (رخصة CC-BY 2.0 FR) يُبنى منها نموذج ثنائيات وثلاثيات لتوقّع الكلمة التالية وتوليد تتمة الجمل.
- * لا يُحمَّل بالذاكرة إلا اللغات المفعّلة بالإعدادات كي لا تتضخّم الذاكرة.
- */
 object DictionaryManager {
 
     private val BASE_URLS = listOf(
@@ -39,21 +29,16 @@ object DictionaryManager {
     private const val TATOEBA_URL = "https://downloads.tatoeba.org/exports/per_language"
     private const val MAX_WORDS = 250_000
 
-    /** كلمات ترددها أقل من هذا بالمصدر غالبًا أخطاء إملائية فلا تدخل القاموس (لأن التدقيق يعتمد عليه) */
     private const val MIN_WORD_COUNT = 3L
 
-    /** رقم إصدار بيانات القاموس: ما كان أقل منه (قاموس 100 ألف كلمة القديم) يُعرض له «تحديث» */
     private const val DATA_VERSION = 3
 
-    /** أقصى عدد جمل نقرؤه من Tatoeba (القراءة متدفقة فنوقفها عند الحد دون تنزيل الملف كله) */
     private const val MAX_SENTENCES = 300_000
 
-    /** الجمل المدمجة تُكرَّر بالبناء كي لا يقصّها حدّ التكرار الأدنى لجمل المكتبة الكبيرة */
     private const val SEED_REPEAT = 3
 
     @Volatile private var appContext: Context? = null
 
-    /** اللغة الجاري تنزيلها الآن (null = لا تنزيل) ونص التقدم، لتبقى الواجهة صحيحة حتى لو غادر المستخدم الصفحة وعاد */
     val activeLanguage = kotlinx.coroutines.flow.MutableStateFlow<KeyboardLanguage?>(null)
     val progressText = kotlinx.coroutines.flow.MutableStateFlow("")
     val lastResult = kotlinx.coroutines.flow.MutableStateFlow("")
@@ -62,7 +47,6 @@ object DictionaryManager {
         wordsFile(context, language).let { if (it.exists()) it.length() else 0L } +
             modelFile(context, language).let { if (it.exists()) it.length() else 0L }
 
-    /** نجرّب القائمة الكاملة (نقرأ أول 100 ألف كلمة صالحة فقط) ثم نرجع لقائمة الـ50 ألف لو تعذّرت */
     private fun urls(language: KeyboardLanguage): List<String> {
         val code = language.code
         val full = BASE_URLS.map { "$it/$code/${code}_full.txt" }
@@ -74,7 +58,6 @@ object DictionaryManager {
     private fun extraAsset(language: KeyboardLanguage): String = "dict/${language.code}_extra.txt"
     private fun seedAsset(language: KeyboardLanguage): String = "corpus/${language.code}.txt"
 
-    /** الكلمات الشائعة المدمجة بترتيب الشيوع (من assets؛ متاحة حتى قبل فك قفل الجهاز) */
     private fun readAsset(context: Context, name: String): List<String> =
         runCatching {
             context.assets.open(name).bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -85,7 +68,6 @@ object DictionaryManager {
     private fun readCore(context: Context, language: KeyboardLanguage): List<String> =
         readAsset(context, coreAsset(language)) + readAsset(context, extraAsset(language))
 
-    /** جمل النموذج المدمج (عربي وإنكليزي) من assets */
     private fun readSeedSentences(context: Context, language: KeyboardLanguage): List<String> =
         runCatching {
             context.assets.open(seedAsset(language)).bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -93,7 +75,6 @@ object DictionaryManager {
             }
         }.getOrNull().orEmpty()
 
-    /** المدمج أولًا (له الأولوية بالترتيب) ثم المنزّل بلا تكرار */
     private fun merged(context: Context, language: KeyboardLanguage, downloaded: List<String>): List<String> {
         val all = LinkedHashSet<String>()
         all.addAll(readCore(context, language))
@@ -119,7 +100,6 @@ object DictionaryManager {
     private fun versionFile(context: Context, language: KeyboardLanguage): File =
         File(File(context.applicationContext.filesDir, "dict"), "${language.code}.ver")
 
-    /** القاموس المنزَّل أقدم من الإصدار الحالي (أصغر وأقل دقة) */
     fun isOutdated(context: Context, language: KeyboardLanguage): Boolean {
         if (!hasWords(context, language)) return false
         val v = runCatching { versionFile(context, language).readText().trim().toInt() }.getOrDefault(1)
@@ -129,10 +109,6 @@ object DictionaryManager {
     fun hasWords(context: Context, language: KeyboardLanguage): Boolean = wordsFile(context, language).exists()
     fun hasModel(context: Context, language: KeyboardLanguage): Boolean = modelFile(context, language).exists()
 
-    /**
-     * يحمّل قاموس ونموذج جمل [language] بالذاكرة (ثقيل: يُستدعى بخيط خلفي). المدمج من assets يُحمَّل دائمًا،
-     * أما الملفات المنزَّلة (تخزين مشفّر) فلا تُقرأ قبل فك قفل الجهاز.
-     */
     fun load(context: Context, language: KeyboardLanguage) {
         val app = context.applicationContext
         appContext = app
@@ -150,7 +126,6 @@ object DictionaryManager {
             runCatching { SpellIndex.warm(language) }
         }
 
-        // نموذج الجمل: المنزَّل لو موجود (يتضمّن الجمل المدمجة)، وإلا يُبنى من الجمل المدمجة
         val mf = modelFile(app, language)
         var model: NgramModel.Model? = null
         if (unlocked && mf.exists()) {
@@ -163,7 +138,6 @@ object DictionaryManager {
         if (model != null && !model.isEmpty) NgramModel.set(language, model) else NgramModel.clear(language)
     }
 
-    /** يحمّل اللغات المفعّلة بالإعدادات (تُستدعى عند تشغيل الخدمة بخيط خلفي) */
     fun loadAll(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -173,20 +147,17 @@ object DictionaryManager {
         for (language in enabled) runCatching { load(app, language) }
     }
 
-    /** يضمن تحميل [language] لو لم تكن محمَّلة (عند التبديل إليها بالكرة الأرضية) */
     fun ensureLoaded(language: KeyboardLanguage) {
         val app = appContext ?: return
         if (BigDictionary.isLoaded(language) || NgramModel.isLoaded(language)) return
         runCatching { load(app, language) }
     }
 
-    /** يفرغ اللغة من الذاكرة (عند تعطيلها) ولا يمسح ملفاتها */
     fun unload(language: KeyboardLanguage) {
         BigDictionary.clear(language)
         NgramModel.clear(language)
     }
 
-    /** يحذف ما نُزِّل للغة ويُبقي المدمج شغّالًا (للعربي والإنكليزي)، أو يفرّغها من الذاكرة */
     fun delete(context: Context, language: KeyboardLanguage) {
         val app = context.applicationContext
         runCatching { wordsFile(app, language).delete() }
@@ -196,10 +167,9 @@ object DictionaryManager {
     }
 
     // ------------------------------------------------------------------
-    // التنزيل
+
     // ------------------------------------------------------------------
 
-    /** ينزّل قاموس [language] ونموذج جمله ويحمّلهما. فشل القاموس = فشل كامل، وفشل الجمل وحده لا يمنع القاموس. */
     fun download(
         context: Context,
         language: KeyboardLanguage,
@@ -301,10 +271,6 @@ object DictionaryManager {
         }
     }
 
-    /**
-     * جمل لغة [language] من Tatoeba (ملف مضغوط bz2 يُفكّ أثناء التنزيل، ونتوقف عند [MAX_SENTENCES] جملة
-     * دون تنزيل الباقي). كل سطر: رقم، رمز اللغة، الجملة.
-     */
     private fun fetchSentences(language: KeyboardLanguage): List<String> {
         val t = language.tatoeba
         val connection = open("$TATOEBA_URL/$t/${t}_sentences.tsv.bz2")
@@ -320,7 +286,7 @@ object DictionaryManager {
                         val parts = line.split('\t')
                         if (parts.size < 3) continue
                         val text = parts[2].trim()
-                        // جمل قصيرة جدًا أو طويلة جدًا لا تفيد توقّع الكلمة التالية
+
                         if (text.length < 8 || text.length > 140) continue
                         out.add(text)
                     }
@@ -331,7 +297,6 @@ object DictionaryManager {
         }
     }
 
-    /** يقبل الكلمات الصالحة للكتابة فقط: بلا أرقام ورموز، وطولها معقول، ونظام كتابتها من نظام اللغة */
     private fun clean(raw: String, language: KeyboardLanguage): String? {
         if (raw.isEmpty()) return null
         return when {

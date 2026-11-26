@@ -9,11 +9,6 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
 
-/**
- * صور الحافظة (لقطات الشاشة وغيرها): رابط الصورة بالحافظة مؤقت وتفقد صلاحيته، فنخزّن نسخة بتخزين التطبيق
- * (مشفّر بقفل الجهاز) ونعرضها بسجل الحافظة ونلصقها لاحقًا عبر FileProvider.
- * اسم الملف = بصمة محتواه، فالصورة نفسها لا تتكرر.
- */
 class ClipImageStore(context: Context) {
 
     private val app = context.applicationContext
@@ -21,11 +16,9 @@ class ClipImageStore(context: Context) {
 
     fun file(name: String): File = File(dir, name)
 
-    /** رابط يستطيع التطبيق الهدف قراءته (مع منح الصلاحية عند اللصق) */
     fun contentUri(name: String): Uri =
         FileProvider.getUriForFile(app, app.packageName + AUTHORITY_SUFFIX, file(name))
 
-    /** ينسخ الصورة من رابط الحافظة المؤقت. يرجع اسم الملف أو null لو فشل أو كانت كبيرة جدًا */
     @Volatile
     var lastTooLarge: Boolean = false
         private set
@@ -76,7 +69,6 @@ class ClipImageStore(context: Context) {
         }.getOrNull()
     }
 
-    /** مصغّرة الصورة للعرض بالقائمة (تُفك بعينة مصغّرة كي لا تستهلك الذاكرة، وتُخزَّن مؤقتًا) */
     fun thumbnail(name: String, maxPx: Int = 360): Bitmap? {
         cache.get(name)?.let { return it }
         val f = file(name)

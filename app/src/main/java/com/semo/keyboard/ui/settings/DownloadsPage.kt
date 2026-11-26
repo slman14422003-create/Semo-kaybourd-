@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-/** كل ما يخص التنزيل بمكان واحد: حزم الصوت، قواميس اللغات ونماذج الجمل، والتخزين والكاش (التحديثات لها زرها بصفحة «حول») */
 @Composable
 internal fun DownloadsPage(repo: SettingsRepository, settings: SemoSettings, onBack: () -> Unit) {
     SubPage(L("التنزيلات والتخزين"), onBack) {
@@ -60,7 +59,7 @@ private fun StorageSummarySection() {
     LaunchedEffect(voiceStates, active) {
         withContext(Dispatchers.IO) {
             voiceBytes = VoskModelManager.totalInstalledBytes(context)
-            wordBytes = KeyboardLanguage.values().sumOf { DictionaryManager.downloadedBytes(context, it) } +
+            wordBytes = KeyboardLanguage.entries.sumOf { DictionaryManager.downloadedBytes(context, it) } +
                 ArabicPacks.totalBytes(context)
         }
     }
@@ -99,7 +98,7 @@ internal fun LanguageDownloadsBlock(repo: SettingsRepository, settings: SemoSett
             lineHeight = 18.sp,
             modifier = Modifier.padding(14.dp)
         )
-        KeyboardLanguage.values().forEach { lang ->
+        KeyboardLanguage.entries.forEach { lang ->
             Divider()
             val hasWords = remember(refresh, active) { DictionaryManager.hasWords(context, lang) }
             val hasModel = remember(refresh, active) { DictionaryManager.hasModel(context, lang) }

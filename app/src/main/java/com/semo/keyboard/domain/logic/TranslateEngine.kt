@@ -100,6 +100,16 @@ object TranslateLanguages {
         return if (name.isBlank() || name.equals(code, true)) "" else name.replaceFirstChar { it.uppercase() }
     }
 
+    fun supported(code: String): String? {
+        val normalized = when (code) {
+            "he" -> "iw"
+            "jw" -> "jv"
+            "zh" -> "zh-CN"
+            else -> code
+        }
+        return if (normalized in codes) normalized else null
+    }
+
     fun shortCode(code: String): String = code.substringBefore('-').uppercase()
 
     fun sorted(): List<String> = codes.sortedBy { displayName(it).lowercase() }

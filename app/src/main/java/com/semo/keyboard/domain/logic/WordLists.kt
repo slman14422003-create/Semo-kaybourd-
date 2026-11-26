@@ -2,17 +2,14 @@ package com.semo.keyboard.domain.logic
 
 import com.semo.keyboard.domain.model.KeyboardLanguage
 
-/** قوائم كلمات صغيرة مدمجة للإكمال التلقائي، مرتبة تقريبًا حسب الشيوع. لا اتصال بالإنترنت. */
 object WordLists {
 
-    /** القائمة المدمجة الصغيرة للغة (للعربي والإنكليزي فقط؛ باقي اللغات تعتمد قاموسها المنزَّل) */
     fun forLanguage(language: KeyboardLanguage): List<String> = when (language) {
         KeyboardLanguage.ENGLISH -> english
         KeyboardLanguage.ARABIC -> arabic
         else -> emptyList()
     }
 
-    /** كلمات تظهر بالشريط عند بداية الجملة قبل أن يتعلّم النموذج شيئًا */
     fun startersFor(language: KeyboardLanguage): List<String> = when (language) {
         KeyboardLanguage.ENGLISH -> englishStarters
         KeyboardLanguage.ARABIC -> arabicStarters

@@ -80,7 +80,6 @@ object VoskModels {
         acc("uk", "uk-v3-lgraph", 340_762_018L)
     ).associateBy { it.code }
 
-    /** كل أكواد اللغات التي لها نموذج (قياسي على الأقل) */
     val all: Map<String, VoskModelSpec> get() = standard
 
     fun specFor(code: String): VoskModelSpec? = standard[code]
@@ -91,7 +90,6 @@ object VoskModels {
     fun byId(code: String, id: String): VoskModelSpec? =
         listOfNotNull(standard[code], accurate[code]).firstOrNull { it.id == id }
 
-    /** النماذج الضخمة (فوق 700 ميغابايت) تحتاج ذاكرة جهاز كبيرة وإلا تُغلق اللوحة عند التحميل */
     fun needsBigRam(spec: VoskModelSpec): Boolean = spec.bytes >= HEAVY_BYTES
 
     fun deviceRamOk(context: android.content.Context): Boolean {
@@ -141,7 +139,6 @@ object VoskModelManager {
 
     fun isReady(context: Context, code: String): Boolean = File(modelDir(context, code), READY_MARK).exists()
 
-    /** معرّف النموذج المنزَّل (العلامة القديمة "1" = النموذج القديم: العربي mgb2 وغيره هو القياسي الحالي) */
     fun installedId(context: Context, code: String): String? {
         val mark = File(modelDir(context, code), READY_MARK)
         if (!mark.exists()) return null

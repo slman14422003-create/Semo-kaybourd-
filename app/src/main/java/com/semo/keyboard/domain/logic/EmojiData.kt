@@ -1,5 +1,4 @@
 package com.semo.keyboard.domain.logic
-/** قوائم الإيموجي (مولَّدة). تُفلتر وقت التشغيل بحسب ما يدعمه خط الجهاز كي لا تظهر مربعات فارغة. */
 object EmojiData {
     private fun parse(raw: String): List<String> = raw.trim().split(' ').filter { it.isNotEmpty() }
 

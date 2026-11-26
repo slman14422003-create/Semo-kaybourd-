@@ -35,6 +35,7 @@ import com.semo.keyboard.domain.model.clipImageMime
 import com.semo.keyboard.domain.model.clipImageName
 import com.semo.keyboard.domain.model.clipLongPreview
 import com.semo.keyboard.domain.model.isClipFile
+import com.semo.keyboard.domain.model.clipDisplayText
 import com.semo.keyboard.domain.model.isClipImage
 import com.semo.keyboard.domain.model.isClipLong
 import com.semo.keyboard.domain.model.NumKeyTarget
@@ -59,6 +60,7 @@ import com.semo.keyboard.domain.model.SemoSettings
 import com.semo.keyboard.domain.model.ShiftState
 import com.semo.keyboard.domain.model.TextShortcut
 import com.semo.keyboard.domain.model.TranslateUi
+import com.semo.keyboard.domain.model.ClipSearchUi
 import com.semo.keyboard.domain.model.EmojiSearchUi
 import com.semo.keyboard.domain.model.VoiceOptions
 import com.semo.keyboard.domain.model.VoiceStatus
@@ -85,7 +87,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** منطق الحالة فقط؛ الكتابة الفعلية بالحقل تتم عبر [InputBridge]. */
 class KeyboardViewModel(
     private val settingsRepository: SettingsRepository,
     private val clipboardRepository: ClipboardRepository,
@@ -94,13 +95,8 @@ class KeyboardViewModel(
     private val hostBridge: InputBridge
 ) : ViewModel() {
 
-    /** حالة الحاسبة العلمية (تبقى عند التنقل بين الصفحات) */
     val calc = CalcSession()
 
-    /**
-     * الجسر الفعلي للكتابة: أثناء تعديل عنصر حافظة تذهب الكتابة والحذف لنص التعديل بدل حقل التطبيق،
-     * وبغير ذلك تمرّ مباشرة للجسر الحقيقي.
-     */
     private val bridge: InputBridge = object : InputBridge by hostBridge {
         override fun commitText(text: String) {
             if (editing()) editSet(editText() + text) else hostBridge.commitText(text)
@@ -187,20 +183,17 @@ class KeyboardViewModel(
         val alternates: List<String> = emptyList(),
         val suggestions: List<String> = emptyList(),
         val toolbarOpen: Boolean = false,
-        /** false بحقول كلمات المرور والبريد والروابط: لا اقتراحات ولا تعلّم كلمات */
         val suggestionsAllowed: Boolean = true,
         /** false when the app asked for no personalized learning (incognito, secure chats): corrections and suggestions still work, but nothing is learned */
         val learningAllowed: Boolean = true,
         val recentEmojis: List<String> = emptyList(),
-        /** الكلمة الجارية كما كُتبت (تظهر بين علامتي اقتباس) */
         val literal: String = "",
         val removedWord: String? = null,
         val mathResult: MathResult? = null,
-        /** آخر كلمة كُتبت بالسحب وبدائلها، لاستبدالها باختيار بديل من الشريط */
         val swipeWord: String? = null,
         val swipeAlternates: List<String> = emptyList(),
-        /** نص نُسخ للتو (شريحة اللصق السريع بشريط الاقتراحات) */
         val freshClip: String? = null,
+        val freshClipFromScreenshot: Boolean = false,
         val clipNotice: ClipNotice? = null,
         val learnedNotice: List<String>? = null,
         val pasteProgress: Float? = null,
@@ -208,11 +201,11 @@ class KeyboardViewModel(
         val translate: TranslateUi? = null,
         val voice: VoiceUi? = null,
         val emojiSearch: EmojiSearchUi? = null,
+        val clipSearch: ClipSearchUi? = null,
         val navSetting: Boolean = false,
         val navInset: Boolean = false
     )
 
-    /** تصحيح تلقائي حصل للتو: الرجوع (Backspace) مباشرة بعده يعيد الكلمة الأصلية */
     private data class Correction(val original: String, val fixed: String, val tail: String = " ")
 
     private var undo: Correction? = null
@@ -224,17 +217,14 @@ class KeyboardViewModel(
     private val learnedWords: StateFlow<List<String>> =
         learnedWordsRepository.words.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** الكلمات المتعلَّمة بصيغة مفتاح البحث (للتدقيق الإملائي: الكلمة المتعلَّمة تُعدّ صحيحة) */
     private val learnedKeys: StateFlow<Set<String>> =
         learnedWordsRepository.trustedKeys
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    /** أزواج الكلمات المتعلَّمة لتوقّع الكلمة التالية */
     private val learnedBigrams: StateFlow<Map<String, List<String>>> =
         learnedWordsRepository.bigrams.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    /** الكلمات التي رفض المستخدم تصحيحها التلقائي سابقًا (رجع عنها فورًا بالحذف)؛ لا تُصحَّح ثانيةً */
     private val ignoredCorrections: StateFlow<Set<String>> =
         learnedWordsRepository.ignoredCorrections.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
@@ -363,18 +353,18 @@ class KeyboardViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, SuggestionUi())
 
     val noticeUi: StateFlow<NoticeUi> =
-        transient.map { NoticeUi(it.freshClip, it.clipNotice, it.learnedNotice, it.pasteProgress) }
+        transient.map { NoticeUi(it.freshClip, it.freshClipFromScreenshot, it.clipNotice, it.learnedNotice, it.pasteProgress) }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.Eagerly, NoticeUi())
 
     val overlayUi: StateFlow<OverlayUi> =
-        transient.map { OverlayUi(it.translate, it.voice, it.emojiSearch, it.clipEdit) }
+        transient.map { OverlayUi(it.translate, it.voice, it.emojiSearch, it.clipEdit, it.clipSearch) }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.Eagerly, OverlayUi())
 
     val overlayMode: StateFlow<Int> =
         overlayUi.map {
-            if (it.clipEdit != null) 1 else if (it.translate != null) 2 else if (it.voice != null) 3 else if (it.emojiSearch != null) 4 else 0
+            if (it.clipEdit != null) 1 else if (it.translate != null) 2 else if (it.voice != null) 3 else if (it.emojiSearch != null) 4 else if (it.clipSearch != null) 5 else 0
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     val stripUi: StateFlow<StripUi> =
@@ -391,6 +381,12 @@ class KeyboardViewModel(
         combine(settingsRepository.settings.distinctUntilChanged(), clipboardRepository.items) { s: SemoSettings, clips: List<ClipItem> ->
             PanelDataUi(clips, s.recentEmojis, s.emojiFavorites, s.emojiTones, s.translateTarget, s.translateRecents)
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, PanelDataUi())
+
+    val pasteChipClip: StateFlow<String?> =
+        combine(panelData, transient.map { it.suggestionsAllowed }.distinctUntilChanged()) { p: PanelDataUi, allowed: Boolean ->
+            if (!allowed) null
+            else p.clipItems.firstOrNull { !it.text.isClipImage() && !it.text.isClipFile() }?.text
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private data class UiLocal(
         val page: KeyboardPage,
@@ -503,9 +499,6 @@ class KeyboardViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, KeyboardUiState())
 
-    // ---------- أحداث من الخدمة ----------
-
-    /** يُستدعى عند بدء الكتابة بحقل جديد */
     fun onStartInput(
         page: KeyboardPage,
         capitalize: Boolean,
@@ -535,6 +528,7 @@ class KeyboardViewModel(
                 swipeAlternates = emptyList(),
                 toolbarOpen = false,
                 clipEdit = null,
+                clipSearch = null,
                 translate = null,
                 voice = null,
                 suggestionsAllowed = suggestionsAllowed,
@@ -545,14 +539,13 @@ class KeyboardViewModel(
         editWatch = null
         lastFinal = null
         refreshSuggestions()
-        // اتصال الحقل قد لا يكون جاهزًا لحظة فتح اللوحة (يرجع نصًا فارغًا) فيبقى الشريط فارغًا: نعيد التحديث بعد لحظة
+
         launchSafe {
             delay(300)
             refreshSuggestions()
         }
     }
 
-    /** يُستدعى عند تحرك المؤشر: لو صرنا ببداية جملة نفعّل Shift تلقائيًا */
     fun onCursorMoved(capitalize: Boolean) {
         if (capitalize && uiState.value.autoCapitalize) {
             transient.update { if (it.shift == ShiftState.OFF) it.copy(shift = ShiftState.ON) else it }
@@ -561,25 +554,16 @@ class KeyboardViewModel(
         if (transient.value.translate != null) refreshTranslate(false)
     }
 
-    // ---------- أحداث من الواجهة ----------
-
-    /** ضغطة مع صوت واهتزاز (الحذف المتكرر، الضغطات المطوّلة، وغيرها) */
     fun onKeyPressed(action: KeyAction) = handleKey(action, feedback = true)
 
-    /** ضغطة تأكيد عند رفع الإصبع: الصوت والاهتزاز يكونان قد حصلا لحظة اللمس عبر [onKeyDown] */
     fun onKeyTapped(action: KeyAction) = handleKey(action, feedback = false)
 
-    /**
-     * صوت واهتزاز لحظة لمس المفتاح (مثل آيفون)، لا لحظة رفع الإصبع: كان الاهتزاز يتأخر حتى الرفع
-     * فيبدو الضغط "متأخرًا ومقطّعًا"، والآن الإحساس فوري وسلس.
-     */
     fun onKeyDown(action: KeyAction) {
         val state = uiState.value
         if (!state.soundEnabled && !state.hapticEnabled) return
         bridge.keyFeedback(state.soundEnabled, state.hapticEnabled, feedbackKind(action), state.soundVolume)
     }
 
-    /** نقرة خفيفة بلا صوت (تبديل فئة، لمس عنصر بالواجهة) */
     fun onSelectionTick() {
         val state = uiState.value
         if (state.hapticEnabled) bridge.keyFeedback(false, true, KeyFeedback.SELECTION)
@@ -602,8 +586,8 @@ class KeyboardViewModel(
         if (transient.value.alternates.isNotEmpty()) dismissAlternates()
         if (transient.value.voice != null) closeVoice()
         if (transient.value.emojiSearch != null && handleEmojiSearchKey(action)) return
+        if (transient.value.clipSearch != null && handleClipSearchKey(action)) return
 
-        // أي مفتاح غير الحذف يلغي إمكانية التراجع عن التصحيح التلقائي
         val pendingUndo = undo
         undo = null
         val pendingSentence = sentenceUndo
@@ -642,9 +626,9 @@ class KeyboardViewModel(
                     refreshSuggestions()
                     return
                 }
-                // الأرقام ورموز العمليات لا تُنهي كلمة: نتجنّب قراءة النص من التطبيق (استدعاء بين عمليتين) بكل ضغطة رقم
+
                 if (!ch.isLetter() && !ch.isDigit() && ch != '\'' && ch != '’' && ch !in NON_WORD_END_SYMBOLS) {
-                    // علامة ترقيم تنهي الكلمة: نصحّح الاختصار أولًا، وإلا نتعلّم الكلمة (قراءة واحدة من التطبيق)
+
                     val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, false)
                     if (before != null) {
                         val punctFix = if (state.correctOnPunctuation && ch in AUTOCORRECT_TRIGGERS) applyAutoCorrect(before) else null
@@ -665,7 +649,7 @@ class KeyboardViewModel(
                     punctUndo = null
                 }
                 consumeOneShotShift()
-                // «إبقاء لوحة الرموز مفتوحة» متوقف: بعد كتابة رمز نرجع لصفحة الحروف
+
                 val page = transient.value.page
                 if (!state.keepSymbolPanel && (page == KeyboardPage.SYMBOLS_1 || page == KeyboardPage.SYMBOLS_2 || page == KeyboardPage.SYMBOLS_3)) {
                     setPage(KeyboardPage.LETTERS)
@@ -735,12 +719,12 @@ class KeyboardViewModel(
             KeyAction.SwitchToNumpad -> setPage(KeyboardPage.NUMPAD)
             KeyAction.Emoji -> setPage(KeyboardPage.EMOJI)
             KeyAction.SwitchLanguage -> {
-                // دورة اللغات المفعّلة بالإعدادات (الافتراضي إنكليزي ↔ عربي)
+
                 val cycle = state.enabledLanguages.ifEmpty { listOf(KeyboardLanguage.ENGLISH, KeyboardLanguage.ARABIC) }
                 val next = cycle[(cycle.indexOf(state.language) + 1) % cycle.size]
                 setPage(KeyboardPage.LETTERS)
                 launchSafe {
-                    // قاموس اللغة ونموذج جملها يُحمَّلان بالخلفية لو لم يكونا محمَّلين
+
                     withContext(Dispatchers.IO) { DictionaryManager.ensureLoaded(next) }
                     settingsRepository.setLanguage(next)
                 }
@@ -752,16 +736,12 @@ class KeyboardViewModel(
         }
     }
 
-    /**
-     * Backspace بنمط iOS: بعد تصحيح تلقائي يعيد الكلمة الأصلية، وبعد كلمة مكتوبة بالسحب يحذفها كاملة،
-     * وغير ذلك حذف عادي.
-     */
     private fun handleBackspace(pendingUndo: Correction?, swipeWord: String?) {
         if (pendingUndo != null &&
             readBefore(pendingUndo.fixed.length + pendingUndo.tail.length) == pendingUndo.fixed + pendingUndo.tail
         ) {
             bridge.deleteSurrounding(pendingUndo.fixed.length + pendingUndo.tail.length)
-            // بعد المسافة نرجع الكلمة الأصلية فقط، وبعد علامة الترقيم نرجعها مع العلامة
+
             bridge.commitText(if (pendingUndo.tail == " ") pendingUndo.original else pendingUndo.original + pendingUndo.tail)
             retractPending(pendingUndo.fixed)
             learnStrong(pendingUndo.original)
@@ -875,9 +855,7 @@ class KeyboardViewModel(
         if (!allowed(edited)) return
         val lang = SuggestionEngine.languageOf(original, uiState.value.language)
         if (SuggestionEngine.isKnown(original, lang, learnedKeys.value)) return
-        // لا نتعلّم الإصلاح إلا لو الصيغة المُعدَّلة كلمة معروفة فعلًا (بالقاموس المحمَّل لهذه اللغة
-        // -المدمج أو الذي نزّله المستخدم من الإعدادات- أو بكلمات تعلّمناها سابقًا)، كي لا نحفظ تصحيحًا
-        // لخطأ آخر بدل الصحيح (مثلًا لو عدّل المستخدم كلمة لصيغة فيها خطأ إملائي مختلف).
+
         if (!SuggestionEngine.isKnown(edited, lang, learnedKeys.value)) return
         launchSafe {
             learnedWordsRepository.learnFix(original, edited, MANUAL_FIX_WEIGHT)
@@ -886,10 +864,6 @@ class KeyboardViewModel(
         learnWord(edited)
     }
 
-    /**
-     * يستبدل الكلمة الجارية عند إنهائها (مسافة/ترقيم) ويرجع الاستبدال أو null. الأولوية:
-     * اختصار نصي من المستخدم، ثم جدول التصحيح (اختصارات وهمزات)، ثم التصحيح الإملائي الحذر.
-     */
     private fun applyAutoCorrect(before: String): Correction? {
         if (!transient.value.suggestionsAllowed || transient.value.fieldKind == FieldKind.URL) return null
         val state = uiState.value
@@ -1016,8 +990,7 @@ class KeyboardViewModel(
         if (ArabicText.isArabicWord(typed) != ArabicText.isArabicWord(chosen)) return
         val lang = SuggestionEngine.languageOf(typed, uiState.value.language)
         if (SuggestionEngine.isKnown(typed, lang, learnedKeys.value)) return
-        // نفس الضمان: الكلمة المختارة من شريط الاقتراحات لازم تكون معروفة بقاموس اللغة المحمَّل
-        // (المدمج أو المنزَّل) حتى نثق فيها كتصحيح نتعلّمه.
+
         if (!SuggestionEngine.isKnown(chosen, lang, learnedKeys.value)) return
         if (editDistance(typed.lowercase(), chosen.lowercase()) > 2) return
         launchSafe { learnedWordsRepository.learnFix(typed, chosen) }
@@ -1154,15 +1127,12 @@ class KeyboardViewModel(
         return out
     }
 
-    // ---------- الكتابة بالسحب ----------
-
-    /** يُستدعى عند رفع الإصبع بعد سحب على الحروف: [path] الحروف التي مرّ عليها الإصبع بالترتيب */
     fun onSwipeWord(path: List<String>) {
         val state = uiState.value
         val lang = state.language
         val dictionary = WordLists.forLanguage(lang)
         val learned = learnedWords.value.filter { SuggestionEngine.languageOf(it, lang) == lang }
-        // فك المسار على خيط خلفي: مع القاموس الكبير قد يأخذ عشرات الميلي ثانية
+
         launchSafe {
             val candidates = withContext(Dispatchers.Default) {
                 SwipeDecoder.decode(path, dictionary, learned, limit = 3 + SUGGEST_EXTRA, language = lang)
@@ -1187,7 +1157,6 @@ class KeyboardViewModel(
         val styledList = candidates.map { styled(it) }
         val word = styledList.first()
 
-        // مسافة قبل الكلمة لو التي قبلها حرف أو رقم
         val last = readBefore(1).lastOrNull()
         if (last != null && last.isLetterOrDigit()) bridge.commitText(" ")
         bridge.commitText("$word ")
@@ -1219,7 +1188,6 @@ class KeyboardViewModel(
         transient.update { it.copy(alternates = emptyList()) }
     }
 
-    /** اختيار اقتراح: يستبدل الكلمة الجارية (أو آخر كلمة كُتبت بالسحب) ويضيف مسافة */
     fun onSuggestionChosen(suggestion: String) {
         val state = uiState.value
         bridge.keyFeedback(state.soundEnabled, state.hapticEnabled, volume = state.soundVolume)
@@ -1238,7 +1206,7 @@ class KeyboardViewModel(
             if (word.isNotEmpty()) recordChoice(word, suggestion, transient.value.suggestions)
             bridge.replaceBeforeCursor(word.length, "$suggestion ")
         }
-        // تتمة من عدة كلمات: نتعلّم كل كلمة وكل زوج متتالٍ فيها (لا نحفظ العبارة كلها ككلمة واحدة)
+
         val parts = suggestion.split(' ').filter { it.isNotEmpty() }
         parts.forEach { learnWord(it) }
         if (parts.size > 1 && canLearn() && uiState.value.learnNextWords) {
@@ -1252,7 +1220,6 @@ class KeyboardViewModel(
         refreshSuggestions()
     }
 
-    /** اختيار ناتج العملية الحسابية: يكتب = والناتج (أو الناتج فقط لو المستخدم كتب = بنفسه) */
     fun onMathChosen() {
         val result = transient.value.mathResult ?: return
         val state = uiState.value
@@ -1283,6 +1250,66 @@ class KeyboardViewModel(
                 alternates = emptyList()
             )
         }
+    }
+
+    private fun searchClips(query: String): List<String> {
+        val q = query.trim()
+        return panelData.value.clipItems
+            .asSequence()
+            .map { it.text }
+            .filter { !it.isClipImage() && !it.isClipFile() }
+            .filter { q.isEmpty() || it.clipDisplayText().contains(q, ignoreCase = true) }
+            .take(CLIP_SEARCH_MAX)
+            .toList()
+    }
+
+    fun openClipSearch() {
+        closeVoice()
+        translateJob?.cancel()
+        transient.update {
+            it.copy(
+                clipSearch = ClipSearchUi("", searchClips("")),
+                emojiSearch = null,
+                translate = null,
+                clipEdit = null,
+                toolbarOpen = false,
+                page = KeyboardPage.LETTERS,
+                alternates = emptyList()
+            )
+        }
+    }
+
+    fun closeClipSearch() {
+        transient.update { if (it.clipSearch == null) it else it.copy(clipSearch = null, page = KeyboardPage.CLIPBOARD) }
+    }
+
+    fun pickClipSearch(stored: String) {
+        transient.update { if (it.clipSearch == null) it else it.copy(clipSearch = null, page = KeyboardPage.LETTERS) }
+        onClipPaste(stored)
+    }
+
+    private fun handleClipSearchKey(action: KeyAction): Boolean {
+        val current = transient.value.clipSearch ?: return false
+        val query = when (action) {
+            is KeyAction.Character -> current.query + action.char
+            KeyAction.Space -> current.query + " "
+            KeyAction.Backspace -> {
+                if (current.query.isEmpty()) {
+                    closeClipSearch()
+                    return true
+                }
+                current.query.dropLast(1)
+            }
+            KeyAction.Enter -> {
+                closeClipSearch()
+                return true
+            }
+            else -> return false
+        }
+        if (action is KeyAction.Character) consumeOneShotShift()
+        val trimmed = query.take(CLIP_QUERY_MAX)
+        transient.update { it.copy(clipSearch = ClipSearchUi(trimmed, searchClips(trimmed))) }
+        return true
     }
 
     fun closeEmojiSearch() {
@@ -1336,18 +1363,11 @@ class KeyboardViewModel(
         launchSafe { settingsRepository.setRecentEmojis(updated) }
     }
 
-    // ---------- شريحة اللصق السريع (نص نُسخ للتو) ----------
-
     private var freshClipJob: Job? = null
 
-    /**
-     * تُستدعى من الخدمة عند نسخ شيء جديد: تظهر شريحة لصق سريعة بالشريط لمدة 90 ثانية.
-     * [stored] هو المفتاح المخزَّن بسجل الحافظة (نص، رابط، كود، مفتاح صورة أو نص طويل)،
-     * فيُلصق مباشرة بدون البحث عنه بالسجل.
-     */
-    fun onClipboardCopied(stored: String) {
+    fun onClipboardCopied(stored: String, fromScreenshot: Boolean = false) {
         if (stored.isBlank()) return
-        transient.update { it.copy(freshClip = stored) }
+        transient.update { it.copy(freshClip = stored, freshClipFromScreenshot = fromScreenshot) }
         freshClipJob?.cancel()
         freshClipJob = launchSafe {
             delay(FRESH_CLIP_MS)
@@ -1381,14 +1401,12 @@ class KeyboardViewModel(
     fun cancelPaste() = bridge.cancelPaste()
 
     fun onFreshClipPaste() {
-        val stored = transient.value.freshClip ?: return
+        val stored = transient.value.freshClip ?: pasteChipClip.value ?: return
         val state = uiState.value
         bridge.keyFeedback(state.soundEnabled, state.hapticEnabled, KeyFeedback.MODIFIER, state.soundVolume)
         transient.update { it.copy(freshClip = null) }
         onClipPaste(stored)
     }
-
-    // ---------- شريط الأدوات والصفحات ----------
 
     // ---------- translation ----------
 
@@ -1516,6 +1534,14 @@ class KeyboardViewModel(
         }
     }
 
+    fun allowTranslate() {
+        launchSafe {
+            settingsRepository.setTranslateConsent(true)
+            translateKey = ""
+            refreshTranslate(true)
+        }
+    }
+
     fun retryTranslate() {
         translateKey = ""
         refreshTranslate(true)
@@ -1537,9 +1563,14 @@ class KeyboardViewModel(
             if (!immediate) delay(350)
             if (transient.value.translate == null) return@launchSafe
             val target = panelData.value.translateTarget
-            if (!transient.value.suggestionsAllowed) {
+            if (!transient.value.suggestionsAllowed || transient.value.fieldKind != FieldKind.TEXT) {
                 translateKey = ""
                 transient.update { st -> st.translate?.let { st.copy(translate = TranslateUi()) } ?: st }
+                return@launchSafe
+            }
+            if (!settingsRepository.translateConsentGiven()) {
+                translateKey = ""
+                transient.update { st -> st.translate?.let { st.copy(translate = TranslateUi(needsConsent = true)) } ?: st }
                 return@launchSafe
             }
             val text = withContext(suggestDispatcher) { hostBridge.fieldText() }.trim()
@@ -1574,7 +1605,7 @@ class KeyboardViewModel(
 
     fun openPage(page: KeyboardPage) {
         if (page != KeyboardPage.LETTERS) closeVoice()
-        transient.update { it.copy(page = page, alternates = emptyList(), emojiSearch = null) }
+        transient.update { it.copy(page = page, alternates = emptyList(), emojiSearch = null, clipSearch = null) }
     }
 
     fun cycleOneHand() {
@@ -1591,8 +1622,6 @@ class KeyboardViewModel(
     }
 
     fun openSettings() = bridge.openSettings()
-
-    // ---------- الحافظة والتحرير ----------
 
     fun onClipPaste(text: String) {
         when {
@@ -1634,7 +1663,6 @@ class KeyboardViewModel(
         launchSafe { clipboardRepository.remove(text) }
     }
 
-    /** بدء تعديل عنصر: يُحمَّل نصه الكامل ويُكتب تعديله بلوحة المفاتيح نفسها ثم يُحفظ بالضغط على ✓ */
     fun onClipEditStart(stored: String) {
         if (stored.isClipImage() || stored.isClipFile()) return
         launchSafe {
@@ -1665,13 +1693,11 @@ class KeyboardViewModel(
         transient.update { it.copy(clipEdit = null, page = KeyboardPage.CLIPBOARD, suggestions = emptyList(), literal = "", mathResult = null) }
     }
 
-    /** صوت/اهتزاز ضغطة مفتاح بلوحة الحاسبة */
     fun onCalcTick(delete: Boolean = false) {
         val state = uiState.value
         bridge.keyFeedback(state.soundEnabled, state.hapticEnabled, if (delete) KeyFeedback.DELETE else KeyFeedback.STANDARD, state.soundVolume)
     }
 
-    /** إدراج ناتج الحاسبة (أو المعادلة كاملة) بحقل الكتابة */
     fun onCalcInsert(text: String) {
         if (text.isEmpty()) return
         val state = uiState.value
@@ -1690,23 +1716,18 @@ class KeyboardViewModel(
         bridge.performEdit(action)
     }
 
-    /** لوحة اللمس (ضغطة مطوّلة على المسافة ثم سحب): dx يمين/يسار، dy أسطر لأعلى/لأسفل */
     fun onCursorMove(dx: Int, dy: Int) {
         if (dx != 0) bridge.moveCursor(dx)
         if (dy != 0) bridge.moveCursorVertical(dy)
     }
 
-    /** بداية وضع لوحة اللمس: اهتزاز خفيف كما بآيفون */
     fun onTrackpadStart() {
         val state = uiState.value
         bridge.keyFeedback(false, state.hapticEnabled, KeyFeedback.LONG_PRESS)
     }
 
-    // ---------- داخلي ----------
-
     private fun setPage(page: KeyboardPage) = transient.update { it.copy(page = page) }
 
-    /** مسافتان متتاليتان بعد حرف/رقم = نقطة + مسافة (نمط iOS) */
     private fun handleSpace(language: KeyboardLanguage, doubleSpacePeriod: Boolean, before: String) {
         if (doubleSpacePeriod && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
             bridge.deleteBackward()
@@ -1724,7 +1745,6 @@ class KeyboardViewModel(
         transient.update { if (it.shift == ShiftState.OFF) it.copy(shift = ShiftState.ON) else it }
     }
 
-    /** ضغطة = تشغيل/إيقاف، ضغطتان سريعتان = قفل الأحرف الكبيرة (مثل آيفون) */
     private fun toggleShift() {
         val now = System.currentTimeMillis()
         val quick = now - lastShiftTap < DOUBLE_TAP_MS
@@ -1903,10 +1923,6 @@ class KeyboardViewModel(
         scheduleLearnFlush()
     }
 
-    /**
-     * يتعلّم زوج (الكلمة السابقة ← [word]) لتوقّع الكلمة التالية. [before] نص قبل المؤشر، و[typed] الكلمة
-     * الجارية فيه (قد تكون فارغة عند اختيار توقّع). لا نتعلّم عبر علامات الترقيم أو الأسطر.
-     */
     private fun learnPair(before: String, typed: String, word: String) {
         if (!canLearn() || !uiState.value.learnNextWords || word.length < 2) return
         val rest = before.dropLast(typed.length)
@@ -1948,11 +1964,6 @@ class KeyboardViewModel(
         super.onCleared()
     }
 
-    /**
-     * تحديث الاقتراحات يحتاج قراءة النص من التطبيق (استدعاء بين عمليتين وهو أبطأ شيء بالكتابة)،
-     * وكان يُنفَّذ مرتين أو أكثر لكل ضغطة. هلأ نجمع الطلبات المتتالية بتحديث واحد بعد لحظة قصيرة،
-     * فتبقى الضغطة نفسها خفيفة وسلسة حتى مع الكتابة السريعة.
-     */
     private fun refreshSuggestions() {
         refreshJob?.cancel()
         val now = android.os.SystemClock.uptimeMillis()
@@ -1966,8 +1977,7 @@ class KeyboardViewModel(
                 setSuggestions(emptyList(), "", null)
                 return@launchSafe
             }
-            // قراءة النص من التطبيق (استدعاء بين عمليتين قد يتأخر) وحساب الاقتراحات بخيط خلفي،
-            // فلا تتجمد الواجهة حتى لو كان التطبيق ثقيلًا أو القاموس كبيرًا
+
             val result = withContext(suggestDispatcher) { computeSuggestions(state, t) } ?: return@launchSafe
             if (result.clearSwipe) clearSwipe()
             setSuggestions(result.list, result.literal, result.math)
@@ -1985,14 +1995,12 @@ class KeyboardViewModel(
         val before = bridge.textBeforeCursorWithin(80, SUGGEST_READ_MS, false) ?: return null
         lastBefore = before
 
-        // ناتج العملية الحسابية له الأولوية بالشريط
         if (state.mathResults) {
             val math = MathEvaluator.detect(before)
             if (math != null) return SuggestionResult(emptyList(), "", math, false)
         }
         if (!state.suggestionsEnabled) return SuggestionResult(emptyList(), "", null, false)
 
-        // بدائل آخر كلمة كُتبت بالسحب تبقى ظاهرة طالما المؤشر بعدها مباشرة
         var clear = false
         val swipe = t.swipeWord
         if (swipe != null) {
@@ -2012,7 +2020,7 @@ class KeyboardViewModel(
         if (word.isEmpty()) {
             val trimmed = before.trimEnd()
             val atStart = trimmed.isEmpty() || trimmed.last() in SENTENCE_END
-            // إيموجي مقترح للكلمة التي كُتبت للتو (مثل آيفون: "love " ← ❤️)
+
             val prevWord = if (!atStart && before.endsWith(" ")) SuggestionEngine.currentWord(trimmed) else ""
             val emoji = if (state.suggestEmojis && prevWord.isNotEmpty()) EmojiSuggestions.forWord(prevWord) else null
             val base = when {
@@ -2052,7 +2060,7 @@ class KeyboardViewModel(
             context = ctxPrev, bigrams = learnedBigrams.value, context2 = ctxPrev2, rank = rank.value
         ).filter { !it.equals(word, ignoreCase = true) && allowed(it) }.take(3)
         if (word.length >= 2 && completions.isNotEmpty()) topShown[BigDictionary.key(word)] = BigDictionary.key(completions[0])
-        // الكلمة غير معروفة وما كفت الإكمالات: نكمّل بتصحيحات «هل تقصد»
+
         if (completions.size < 2 && state.spellCheck) {
             completions = (completions + SuggestionEngine.corrections(word, language, learnedKeys.value, limit = 2 + SUGGEST_EXTRA, context = ctxPrev)
                 .filter { allowed(it) })
@@ -2061,7 +2069,7 @@ class KeyboardViewModel(
         val learnedFix = learnedFixes.value[word.lowercase()]?.let { caseLike(word, it) }?.takeIf { it != word && allowed(it) }
         if (learnedFix != null) completions = (listOf(learnedFix) + completions).distinctBy { it.lowercase() }
         completions = LearnFilter.keepSameScript(completions, word, 0)
-        // تتمة الجملة: من أفضل إكمال نكمل بكلمات مرجّحة (الخانة الثانية) بدل إكمال ثانٍ
+
         var list = completions.take(2)
         if (completions.isNotEmpty() && state.nextWord) {
             val phrase = fitPhrase(NextWordModel.phrase(language, learnedBigrams.value, ctxWords, completions[0], 4))
@@ -2084,7 +2092,6 @@ class KeyboardViewModel(
         return SuggestionResult(if (emoji != null) list.take(1) + emoji else list, word, null, clear)
     }
 
-    /** آخر [n] كلمات من [text] (بلا تجاوز علامات الترقيم) */
     private fun lastWords(text: String, n: Int): List<String> {
         val out = ArrayList<String>()
         var rest = text.trimEnd(' ')
@@ -2097,7 +2104,6 @@ class KeyboardViewModel(
         return out
     }
 
-    /** يقصّ التتمة لتتسع بخانة الشريط (حتى 24 حرفًا)؛ null لو أقل من كلمتين */
     private fun fitPhrase(words: List<String>): String? {
         val out = StringBuilder()
         var count = 0
@@ -2129,11 +2135,9 @@ class KeyboardViewModel(
         val SPACE_BEFORE_PUNCT_REGEX = Regex("[ \\t]+(?=[.,!?\u061F\u060C])")
         val CAPITAL_REGEX = Regex("(^|[.!?]\\s+)(\\p{Ll})(?=[\\p{Ll}'\u2019]*(?:[^\\p{L}\\p{N}'\u2019.@/:_]|$))")
         val SENTENCE_END = setOf('.', '!', '?', '؟')
-        /** علامات الترقيم التي تُنهي الكلمة وتشغّل التصحيح التلقائي */
         const val AUTO_SPACE_PUNCT = ".,!?;:،؛؟"
         const val SPACE_AFTER_PUNCT = ".,!?،؟"
         const val AUTOCORRECT_TRIGGERS = ".,!?;:)\"؟،"
-        /** رموز العمليات الحسابية: كتابتها لا تشغّل التصحيح ولا تعلّم الكلمة السابقة */
         const val NON_WORD_END_SYMBOLS = "+×÷=*%^<>~|#"
         const val MAX_RECENT_EMOJIS = 32
         const val MAX_OPEN_PAIRS = 8
@@ -2141,6 +2145,8 @@ class KeyboardViewModel(
         const val MAX_FAVORITE_EMOJIS = 60
         const val EMOJI_RESULT_MAX = 48
         const val EMOJI_QUERY_MAX = 24
+        const val CLIP_SEARCH_MAX = 30
+        const val CLIP_QUERY_MAX = 40
         const val HOT_READ_MS = 80L
         /** reading the text before the cursor at the end of a word decides autocorrect, so it waits longer and is never skipped */
         const val WORD_END_READ_MS = 220L

@@ -175,7 +175,7 @@ internal fun TranslateBar(
             glow = glow,
             glowColor = if (ui.error) BarDanger else colors.keyAccent,
             modifier = Modifier.weight(1f),
-            onClick = { if (ui.error) viewModel.retryTranslate() else viewModel.applyTranslation() }
+            onClick = { if (ui.needsConsent) viewModel.allowTranslate() else if (ui.error) viewModel.retryTranslate() else viewModel.applyTranslation() }
         ) {
             if (ui.loading) Shimmer(colors.keyAccent, Modifier.fillMaxSize())
             Row(
@@ -183,6 +183,7 @@ internal fun TranslateBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val shown = when {
+                    ui.needsConsent -> 4
                     ui.error -> 1
                     hasResult -> 2
                     ui.loading -> 3
@@ -214,6 +215,13 @@ internal fun TranslateBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        4 -> Text(
+                            text = stringResource(R.string.translate_consent),
+                            color = colors.keyAccent,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         3 -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                             TypingDots(colors.keyAccent)
                         }
@@ -228,12 +236,35 @@ internal fun TranslateBar(
                 }
                 if (ui.detected.isNotEmpty() && hasResult) {
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = TranslateLanguages.shortCode(ui.detected),
-                        color = colors.textMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    val swapTo = TranslateLanguages.supported(ui.detected)?.takeIf { it != panel.translateTarget }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .then(
+                                if (swapTo != null) Modifier.clickable {
+                                    viewModel.onSelectionTick()
+                                    viewModel.setTranslateTarget(swapTo)
+                                } else Modifier
+                            )
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (swapTo != null) {
+                            Text(
+                                text = "\u21C4",
+                                color = colors.keyAccent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = TranslateLanguages.shortCode(ui.detected),
+                            color = colors.textMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
