@@ -442,6 +442,11 @@ fun KeyboardScreen(
                     val p = showSlide.value
                     if (p < 1f) translationY = size.height * (1f - p)
                 }
+                .then(
+                    if (state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.IOS27)
+                        Modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                    else Modifier
+                )
                 .frostPanel(colors.panel, frost)
         ) {
             Row(
@@ -764,14 +769,6 @@ private fun TopStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(metrics.stripHeight)
-                    .then(
-                        if (state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.IOS27)
-                            Modifier
-                                .padding(horizontal = 4.dp)
-                                .clip(RoundedCornerShape(metrics.stripHeight / 2))
-                                .background(colors.key.copy(alpha = colors.key.alpha * 0.35f))
-                        else Modifier
-                    )
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

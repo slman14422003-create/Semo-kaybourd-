@@ -28,10 +28,12 @@ class KeyClickPlayer(context: Context) {
             pool.setOnLoadCompleteListener { _, _, status -> if (status == 0) loaded = true }
             val click = pool.load(appContext, R.raw.key_press_click, 1)
             soundIds[KeyFeedback.STANDARD] = click
-            soundIds[KeyFeedback.MODIFIER] = click
+            val clear = pool.load(appContext, R.raw.key_press_space, 1)
+            soundIds[KeyFeedback.MODIFIER] = clear
+            soundIds[KeyFeedback.LONG_PRESS] = pool.load(appContext, R.raw.key_focus_change, 1)
             soundIds[KeyFeedback.DELETE] = pool.load(appContext, R.raw.key_press_delete, 1)
-            soundIds[KeyFeedback.SPACE] = pool.load(appContext, R.raw.key_press_space, 1)
-            soundIds[KeyFeedback.RETURN] = pool.load(appContext, R.raw.key_press_return, 1)
+            soundIds[KeyFeedback.SPACE] = clear
+            soundIds[KeyFeedback.RETURN] = clear
         }
     }
 
