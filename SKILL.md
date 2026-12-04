@@ -204,3 +204,5 @@ description: Working notes for the Semo Keyboard Android project (Kotlin, Compos
 - Accessibility: content descriptions for the clipboard header icons and the new button (strings clip_field_clear, clip_field_undo, clip_cd_keyboard, clip_cd_pinned in values and values-ar).
 - Not done in this pass: splitting KeyboardScreen, KeyboardViewModel and SemoKeyboardService into smaller files, Baseline Profile timing work, incognito switch, swipe-to-delete and date grouping in the clipboard grid, a theme-switch shortcut. CI already runs lintDebug and testDebugUnitTest.
 - Static review only, no Gradle build or device run available here.
+
+- Build fix 3.31.1: added missing import kotlinx.coroutines.launch in data/UserData.kt (sensitive clip sweeper).
