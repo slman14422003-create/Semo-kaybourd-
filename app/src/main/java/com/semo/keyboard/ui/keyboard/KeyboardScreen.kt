@@ -442,11 +442,7 @@ fun KeyboardScreen(
                     val p = showSlide.value
                     if (p < 1f) translationY = size.height * (1f - p)
                 }
-                .then(
-                    if (state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.IOS27)
-                        Modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                    else Modifier
-                )
+                .clip(com.semo.keyboard.ui.theme.SemoShapes.panel)
                 .frostPanel(colors.panel, frost)
         ) {
             Row(
@@ -708,7 +704,7 @@ private fun RowScope.OneHandSide(
         Box(
             modifier = Modifier
                 .size(width = 44.dp, height = 64.dp)
-                .background(colors.key, RoundedCornerShape(14.dp))
+                .background(colors.key, com.semo.keyboard.ui.theme.SemoShapes.card)
                 .clickable { viewModel.setOneHand(OneHandMode.OFF) },
             contentAlignment = Alignment.Center
         ) {
@@ -993,7 +989,7 @@ private fun RemovedNotice(
             Box(
                 modifier = Modifier
                     .height(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(com.semo.keyboard.ui.theme.SemoShapes.card)
                     .background(colors.keyAccent.copy(alpha = 0.16f))
                     .clickable { viewModel.undoRemoveSuggestion() }
                     .padding(horizontal = 14.dp),
@@ -1040,7 +1036,7 @@ private fun SuggestionCell(
     Box(
         modifier = modifier
             .padding(horizontal = 3.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(com.semo.keyboard.ui.theme.SemoShapes.small)
             .background(fill)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -1112,13 +1108,13 @@ internal fun PasteProgressStrip(
             modifier = Modifier
                 .weight(1f)
                 .height(4.dp)
-                .background(colors.divider, RoundedCornerShape(50))
+                .background(colors.divider, com.semo.keyboard.ui.theme.SemoShapes.pill)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .background(colors.keyAccent, RoundedCornerShape(50))
+                    .background(colors.keyAccent, com.semo.keyboard.ui.theme.SemoShapes.pill)
             )
         }
         Text(
@@ -1452,7 +1448,7 @@ private fun RowScope.KeyButton(
     }
 
     val animBg = animateColorAsState(bg, scaledTween(LocalAnimScale.current, if (pressed) 0 else 120, easing = IosEaseOut), label = "keyBg")
-    val bgShape = if (def.plain) RoundedCornerShape(50) else metrics.keyShape
+    val bgShape = if (def.plain) com.semo.keyboard.ui.theme.SemoShapes.pill else metrics.keyShape
     val textColor = when {
         shiftOn -> colors.onShiftActive
         def.isAccent -> colors.textOnAccent
@@ -1698,8 +1694,8 @@ private fun RowScope.KeyButton(
                         alpha = ((altPop.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
-                    .shadow(6.dp, RoundedCornerShape(14.dp))
-                    .background(colors.bubble, RoundedCornerShape(14.dp))
+                    .shadow(6.dp, com.semo.keyboard.ui.theme.SemoShapes.card)
+                    .background(colors.bubble, com.semo.keyboard.ui.theme.SemoShapes.card)
                     .padding(popupPadDp)
             ) {
                 chars.forEachIndexed { i, ch ->
@@ -1710,7 +1706,7 @@ private fun RowScope.KeyButton(
                             .height(48.dp)
                             .background(
                                 if (selected) colors.keyAccent else Color.Transparent,
-                                RoundedCornerShape(10.dp)
+                                com.semo.keyboard.ui.theme.SemoShapes.small
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1962,8 +1958,8 @@ private fun CircleKeyVisual(def: KeyDefinition, colors: SemoKeyboardColors, pres
                     .offset(x = 7.dp, y = (-3).dp)
                     .height(14.dp)
                     .widthIn(min = 14.dp)
-                    .background(colors.keyAccent, RoundedCornerShape(50))
-                    .border(1.dp, colors.panel, RoundedCornerShape(50))
+                    .background(colors.keyAccent, com.semo.keyboard.ui.theme.SemoShapes.pill)
+                    .border(1.dp, colors.panel, com.semo.keyboard.ui.theme.SemoShapes.pill)
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {

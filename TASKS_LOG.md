@@ -499,3 +499,12 @@
 - AutoCorrectTest gained tests for the new entries, inflection and the contraction guard (not run here).
 - Arabic side left as is: ar_fix.txt already has about 2100 entries and prefix and elongation handling.
 - Static review only, no Gradle build or device run available here.
+
+## 3.31.1 (versionCode 85) - not built here, check CI
+- Panel corners: the top clip of the keyboard panel (rounded 22dp, IOS27 only) was removed; the panel now clips with SemoShapes.panel (square) for every theme, so nothing shows the host app behind the corners.
+- Tokens: ui/theme/SemoShapes.kt (panel, card 14dp, small 10dp, pill, circle) and SemoSpacing (edge, gap, fab 48dp, fabLift 12dp). KeyboardScreen and Panels use them in place of RoundedCornerShape literals (14, 10, 50) with unchanged values; other one-off radii (6, 9, 12, 16, 18) are still literals.
+- Clipboard floating clear button (ClipClearFab in Panels.kt): circle at bottom center, raised by bottomInset + fabLift, visible only when the field has text and the field allows suggestions (not password). Tap clears the field (replaceFieldText empty), long press cuts the text into clipboard history then clears. An undo pill appears for 6 seconds. ViewModel: fieldHasText, clearedField, refreshFieldHasText (called on opening the clipboard page), onClearFieldText, onCutFieldText, onUndoClearField.
+- Sensitive clips: domain/logic/SensitiveClip.kt (OTP with keyword, card-like numbers); ClipboardRepository.add schedules removal after 60 seconds unless the item is pinned. SensitiveClipTest added.
+- Accessibility: content descriptions for the clipboard header icons and the new button (strings clip_field_clear, clip_field_undo, clip_cd_keyboard, clip_cd_pinned in values and values-ar).
+- Not done in this pass: splitting KeyboardScreen, KeyboardViewModel and SemoKeyboardService into smaller files, Baseline Profile timing work, incognito switch, swipe-to-delete and date grouping in the clipboard grid, a theme-switch shortcut. CI already runs lintDebug and testDebugUnitTest.
+- Static review only, no Gradle build or device run available here.

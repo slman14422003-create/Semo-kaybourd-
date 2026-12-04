@@ -37,6 +37,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -716,7 +719,7 @@ internal fun EmojiPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (pressed) colors.keyPressed else colors.chip, RoundedCornerShape(14.dp))
+                        .background(if (pressed) colors.keyPressed else colors.chip, com.semo.keyboard.ui.theme.SemoShapes.card)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -800,7 +803,7 @@ internal fun ClipboardPanel(
             }) { _ ->
                 Icon(
                     painter = painterResource(R.drawable.ic_clip_keyboard),
-                    contentDescription = null,
+                    contentDescription = clipPanelString(arabic, R.string.clip_cd_keyboard),
                     tint = colors.text,
                     modifier = Modifier.size(26.dp)
                 )
@@ -826,7 +829,7 @@ internal fun ClipboardPanel(
             }) { _ ->
                 Icon(
                     painter = painterResource(if (pinnedOnly) R.drawable.ic_clip_pin_fill else R.drawable.ic_clip_pin),
-                    contentDescription = null,
+                    contentDescription = clipPanelString(arabic, R.string.clip_cd_pinned),
                     tint = if (pinnedOnly) colors.keyAccent else colors.text,
                     modifier = Modifier.size(26.dp)
                 )
@@ -839,7 +842,7 @@ internal fun ClipboardPanel(
             }) { _ ->
                 Icon(
                     painter = painterResource(R.drawable.ic_clip_trash),
-                    contentDescription = null,
+                    contentDescription = clipPanelString(arabic, R.string.clip_clear_unpinned),
                     tint = if (hasUnpinned) colors.text else colors.textMuted,
                     modifier = Modifier.size(26.dp)
                 )
@@ -884,7 +887,7 @@ internal fun ClipboardPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colors.chip, RoundedCornerShape(50))
+                        .background(colors.chip, com.semo.keyboard.ui.theme.SemoShapes.pill)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -970,9 +973,92 @@ internal fun ClipboardPanel(
             }
         }
     }
+    val fieldHasText by viewModel.fieldHasText.collectAsState()
+    val clearedField by viewModel.clearedField.collectAsState()
+    ClipClearFab(
+        visible = fieldHasText,
+        undoVisible = clearedField != null,
+        arabic = arabic,
+        colors = colors,
+        bottomInset = bottomInset,
+        onClear = { viewModel.onClearFieldText() },
+        onCut = { viewModel.onCutFieldText() },
+        onUndo = { viewModel.onUndoClearField() },
+        modifier = Modifier.align(Alignment.BottomCenter)
+    )
     if (menuItem != null) {
         ClipActionBubble(menuItem, arabic, colors, bottomInset, { menuKey = null }, viewModel)
     }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ClipClearFab(
+    visible: Boolean,
+    undoVisible: Boolean,
+    arabic: Boolean,
+    colors: SemoKeyboardColors,
+    bottomInset: Dp,
+    onClear: () -> Unit,
+    onCut: () -> Unit,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .padding(bottom = bottomInset + com.semo.keyboard.ui.theme.SemoSpacing.fabLift),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(com.semo.keyboard.ui.theme.SemoSpacing.gap)
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = undoVisible,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.9f),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f)
+        ) {
+            val undoLabel = clipPanelString(arabic, R.string.clip_field_undo)
+            PressBox(
+                modifier = Modifier
+                    .height(com.semo.keyboard.ui.theme.SemoSpacing.fab)
+                    .semantics { contentDescription = undoLabel },
+                onClick = onUndo
+            ) { _ ->
+                Box(
+                    modifier = Modifier
+                        .height(com.semo.keyboard.ui.theme.SemoSpacing.fab)
+                        .shadow(6.dp, com.semo.keyboard.ui.theme.SemoShapes.pill)
+                        .background(colors.bubble, com.semo.keyboard.ui.theme.SemoShapes.pill)
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = undoLabel, color = colors.keyAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f)
+        ) {
+            val clearLabel = clipPanelString(arabic, R.string.clip_field_clear)
+            Box(
+                modifier = Modifier
+                    .size(com.semo.keyboard.ui.theme.SemoSpacing.fab)
+                    .shadow(6.dp, com.semo.keyboard.ui.theme.SemoShapes.circle)
+                    .background(colors.bubble, com.semo.keyboard.ui.theme.SemoShapes.circle)
+                    .clip(com.semo.keyboard.ui.theme.SemoShapes.circle)
+                    .semantics { contentDescription = clearLabel }
+                    .combinedClickable(onClick = onClear, onLongClick = onCut),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_clip_trash),
+                    contentDescription = null,
+                    tint = colors.keyAccent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
     }
 }
 
@@ -982,7 +1068,7 @@ private fun ClipFilterChip(label: String, selected: Boolean, colors: SemoKeyboar
         Box(
             modifier = Modifier
                 .height(30.dp)
-                .background(if (selected) colors.keyAccent else colors.chip, RoundedCornerShape(50))
+                .background(if (selected) colors.keyAccent else colors.chip, com.semo.keyboard.ui.theme.SemoShapes.pill)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1161,7 +1247,7 @@ private fun ClipCard(
                 Box(
                     modifier = Modifier
                         .size(22.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                        .background(Color.Black.copy(alpha = 0.55f), com.semo.keyboard.ui.theme.SemoShapes.pill),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1364,7 +1450,7 @@ internal fun ClipEditBar(
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .background(if (pressed) colors.keyPressed else colors.keySpecial, RoundedCornerShape(50)),
+                    .background(if (pressed) colors.keyPressed else colors.keySpecial, com.semo.keyboard.ui.theme.SemoShapes.pill),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "✕", color = colors.text, fontSize = 14.sp)
@@ -1374,7 +1460,7 @@ internal fun ClipEditBar(
             modifier = Modifier
                 .weight(1f)
                 .height(32.dp)
-                .background(colors.chip, RoundedCornerShape(10.dp))
+                .background(colors.chip, com.semo.keyboard.ui.theme.SemoShapes.small)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1402,7 +1488,7 @@ internal fun ClipEditBar(
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .background(if (pressed) colors.keyAccent.copy(alpha = 0.8f) else colors.keyAccent, RoundedCornerShape(50)),
+                    .background(if (pressed) colors.keyAccent.copy(alpha = 0.8f) else colors.keyAccent, com.semo.keyboard.ui.theme.SemoShapes.pill),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "✓", color = colors.textOnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)

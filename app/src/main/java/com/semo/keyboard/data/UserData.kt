@@ -214,8 +214,18 @@ class ClipboardRepository(context: Context) {
                 db.upsert(stored, kind, bytes)
                 trim()
                 changes.update { it + 1 }
+                if (com.semo.keyboard.domain.logic.SensitiveClip.looksSensitive(stored)) scheduleSensitiveRemoval(stored)
                 stored
             }.getOrNull()
+        }
+    }
+
+    private val sweeper = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    private fun scheduleSensitiveRemoval(stored: String) {
+        sweeper.launch {
+            delay(com.semo.keyboard.domain.logic.SensitiveClip.TTL_MS)
+            runCatching { if (!db.isPinned(stored)) remove(stored) }
         }
     }
 

@@ -168,4 +168,8 @@
     <string name="cd_settings">إعدادات الكيبورد</string>
     <string name="cd_translate">الترجمة</string>
     <string name="cd_voice">الكتابة الصوتية</string>
+    <string name="clip_field_clear">مسح النص</string>
+    <string name="clip_field_undo">تراجع عن المسح</string>
+    <string name="clip_cd_keyboard">لوحة المفاتيح</string>
+    <string name="clip_cd_pinned">المثبّت فقط</string>
 </resources>

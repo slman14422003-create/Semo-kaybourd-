@@ -1606,6 +1606,7 @@ class KeyboardViewModel(
     fun openPage(page: KeyboardPage) {
         if (page != KeyboardPage.LETTERS) closeVoice()
         transient.update { it.copy(page = page, alternates = emptyList(), emojiSearch = null, clipSearch = null) }
+        if (page == KeyboardPage.CLIPBOARD) refreshFieldHasText()
     }
 
     fun cycleOneHand() {
@@ -1708,6 +1709,62 @@ class KeyboardViewModel(
 
     fun onClipClearUnpinned() {
         launchSafe { clipboardRepository.clearUnpinned() }
+    }
+
+    private val fieldHasTextFlow = MutableStateFlow(false)
+    val fieldHasText: StateFlow<Boolean> = fieldHasTextFlow
+
+    private val clearedFieldFlow = MutableStateFlow<String?>(null)
+    val clearedField: StateFlow<String?> = clearedFieldFlow
+
+    private var clearedJob: Job? = null
+
+    fun refreshFieldHasText() {
+        launchSafe {
+            val has = transient.value.suggestionsAllowed &&
+                withContext(Dispatchers.IO) { bridge.fieldText().isNotEmpty() }
+            fieldHasTextFlow.value = has
+        }
+    }
+
+    fun onClearFieldText() {
+        launchSafe {
+            val current = withContext(Dispatchers.IO) { bridge.fieldText() }
+            if (current.isEmpty()) {
+                fieldHasTextFlow.value = false
+                return@launchSafe
+            }
+            val state = uiState.value
+            bridge.keyFeedback(false, state.hapticEnabled, KeyFeedback.LONG_PRESS)
+            clearedFieldFlow.value = current
+            bridge.replaceFieldText("")
+            lastBefore = ""
+            fieldHasTextFlow.value = false
+            refreshSuggestions()
+            clearedJob?.cancel()
+            clearedJob = launchSafe {
+                delay(6000L)
+                clearedFieldFlow.value = null
+            }
+        }
+    }
+
+    fun onCutFieldText() {
+        launchSafe {
+            val current = withContext(Dispatchers.IO) { bridge.fieldText() }
+            if (current.isEmpty()) return@launchSafe
+            clipboardRepository.add(current)
+            onClearFieldText()
+        }
+    }
+
+    fun onUndoClearField() {
+        val saved = clearedFieldFlow.value ?: return
+        clearedJob?.cancel()
+        clearedFieldFlow.value = null
+        bridge.replaceFieldText(saved)
+        fieldHasTextFlow.value = true
+        refreshSuggestions()
     }
 
     fun onEditAction(action: EditAction) {

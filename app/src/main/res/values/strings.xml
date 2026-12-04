@@ -168,4 +168,8 @@
     <string name="cd_settings">Keyboard settings</string>
     <string name="cd_translate">Translate</string>
     <string name="cd_voice">Voice typing</string>
+    <string name="clip_field_clear">Clear text</string>
+    <string name="clip_field_undo">Undo clear</string>
+    <string name="clip_cd_keyboard">Keyboard</string>
+    <string name="clip_cd_pinned">Pinned only</string>
 </resources>
