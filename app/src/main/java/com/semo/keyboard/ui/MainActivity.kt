@@ -48,6 +48,7 @@ import com.semo.keyboard.ui.theme.SemoAppTheme
 import com.semo.keyboard.util.KeyboardStatusHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
         com.semo.keyboard.ui.settings.SettingsDeepLink.page.value = intent?.getStringExtra(EXTRA_PAGE)
         settingsRepository = SettingsRepository(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) { runCatching { settingsRepository.syncAppIcon() } }
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { autoDownloadArabicDictionary() } }
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { autoDownloadDictionaries() } }
         clipboardRepository = ClipboardRepository(applicationContext)
         learnedWordsRepository = LearnedWordsRepository(applicationContext)
         shortcutsRepository = ShortcutsRepository(applicationContext)
@@ -86,16 +87,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun autoDownloadArabicDictionary() {
+    private fun autoDownloadDictionaries() {
         val app = applicationContext
         if (!app.isUserStorageUnlocked()) return
-        val language = KeyboardLanguage.ARABIC
-        if (DictionaryManager.hasWords(app, language) && !DictionaryManager.isOutdated(app, language)) return
+        val enabled = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.settings.first().enabledLanguages }
+        }.getOrNull()
         val prefs = app.getSharedPreferences("dict_auto", Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("last_try", 0L) < RETRY_MS) return
-        prefs.edit().putLong("last_try", now).apply()
-        DictionaryManager.download(app, language) { }
+        for (language in listOf(KeyboardLanguage.ARABIC, KeyboardLanguage.ENGLISH)) {
+            if (language != KeyboardLanguage.ARABIC && enabled != null && language !in enabled) continue
+            if (DictionaryManager.hasWords(app, language) && !DictionaryManager.isOutdated(app, language)) continue
+            val tryKey = if (language == KeyboardLanguage.ARABIC) "last_try" else "last_try_" + language.code
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong(tryKey, 0L) < RETRY_MS) continue
+            prefs.edit().putLong(tryKey, now).apply()
+            DictionaryManager.download(app, language) { }.onSuccess { info ->
+                DictionaryManager.lastResult.value = "${language.nativeName}: ${info.words} / ${info.sentences}"
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

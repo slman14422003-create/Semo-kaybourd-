@@ -49,6 +49,55 @@ object NeuralLm {
     var ready = false
         private set
 
+    @Volatile
+    var version = 0
+        private set
+
+    @Volatile
+    var onResult: (() -> Unit)? = null
+
+    private val asyncExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "semo-neural").apply { priority = Thread.NORM_PRIORITY - 2 }
+    }
+    private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun contextKey(context: List<String>): List<String> = context.filter { it.isNotBlank() }.takeLast(4)
+
+    fun cached(context: List<String>, limit: Int): List<String>? {
+        if (!ready || limit <= 0) return emptyList()
+        val words = contextKey(context)
+        if (words.isEmpty()) return emptyList()
+        synchronized(cache) { cache[words.joinToString(" ")]?.let { return it.take(limit) } }
+        return null
+    }
+
+    fun request(context: List<String>) {
+        if (!ready) return
+        val words = contextKey(context)
+        if (words.isEmpty()) return
+        val key = words.joinToString(" ")
+        if (!inFlight.add(key)) return
+        try {
+            asyncExecutor.execute {
+                var produced = false
+                try {
+                    val result = nextWords(words, 8)
+                    synchronized(cache) { if (!cache.containsKey(key)) cache[key] = result }
+                    produced = result.isNotEmpty()
+                } catch (t: Throwable) {
+                } finally {
+                    inFlight.remove(key)
+                }
+                if (produced) {
+                    version++
+                    onResult?.invoke()
+                }
+            }
+        } catch (t: Throwable) {
+            inFlight.remove(key)
+        }
+    }
+
     /** Why the model is off (null = no problem). Shown by the diagnostics page. */
     @Volatile
     var loadError: String? = null

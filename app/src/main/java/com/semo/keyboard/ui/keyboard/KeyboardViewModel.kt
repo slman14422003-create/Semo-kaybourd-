@@ -307,7 +307,7 @@ class KeyboardViewModel(
         if (state.hapticEnabled) bridge.keyFeedback(false, true, KeyFeedback.LONG_PRESS)
         val key = BigDictionary.key(word)
         optimisticAdd(key)
-        pendingWords.removeAll { BigDictionary.key(it) == key }
+        synchronized(learnLock) { pendingWords.removeAll { BigDictionary.key(it) == key } }
         refreshSuggestions()
         viewModelScope.launch(Dispatchers.Default + safeHandler) {
             val snapshot = learnedWordsRepository.blockWord(word)
@@ -638,7 +638,7 @@ class KeyboardViewModel(
                         } else {
                             val typedWord = SuggestionEngine.currentWord(before)
                             finishEditWatch(before, typedWord)
-                            learnWord(typedWord, before)
+                            learnAsync { learnWord(typedWord, before) }
                             rememberFinal(before, typedWord)
                         }
                     }
@@ -663,8 +663,12 @@ class KeyboardViewModel(
                 } else {
                     val corrected = applyAutoCorrect(before)
                     val finalWord = corrected?.fixed ?: SuggestionEngine.currentWord(before)
-                    learnWord(finalWord, if (corrected == null) before else null)
-                    learnPair(before, corrected?.original ?: finalWord, finalWord)
+                    val learnedFrom = if (corrected == null) before else null
+                    val learnedTyped = corrected?.original ?: finalWord
+                    learnAsync {
+                        learnWord(finalWord, learnedFrom)
+                        learnPair(before, learnedTyped, finalWord)
+                    }
                     if (corrected == null) {
                         finishEditWatch(before, finalWord)
                         rememberFinal(before, finalWord)
@@ -686,8 +690,12 @@ class KeyboardViewModel(
                 if (before != null) {
                     val corrected = applyAutoCorrect(before)
                     val finalWord = corrected?.fixed ?: SuggestionEngine.currentWord(before)
-                    learnWord(finalWord, if (corrected == null) before else null)
-                    learnPair(before, corrected?.original ?: finalWord, finalWord)
+                    val learnedFrom = if (corrected == null) before else null
+                    val learnedTyped = corrected?.original ?: finalWord
+                    learnAsync {
+                        learnWord(finalWord, learnedFrom)
+                        learnPair(before, learnedTyped, finalWord)
+                    }
                     if (corrected == null) finishEditWatch(before, finalWord) else editWatch = null
                 }
                 lastFinal = null
@@ -1211,7 +1219,7 @@ class KeyboardViewModel(
         parts.forEach { learnWord(it) }
         if (parts.size > 1 && canLearn() && uiState.value.learnNextWords) {
             for (i in 1 until parts.size) {
-                if (parts[i].length >= 2) pendingPairs.add(BigDictionary.key(parts[i - 1]) to normalizeForLearning(parts[i]))
+                if (parts[i].length >= 2) synchronized(learnLock) { pendingPairs.add(BigDictionary.key(parts[i - 1]) to normalizeForLearning(parts[i])) }
             }
             scheduleLearnFlush()
         }
@@ -1827,6 +1835,7 @@ class KeyboardViewModel(
     private fun normalizeForLearning(word: String): String =
         if (word.firstOrNull()?.code?.let { it < 0x0600 } == true) word.lowercase() else word
 
+    private val learnLock = Any()
     private val pendingWords = ArrayList<String>()
     private val pendingStrong = ArrayList<String>()
     private val pendingSuspects = ArrayList<String>()
@@ -1837,32 +1846,46 @@ class KeyboardViewModel(
     private var learnFlushJob: Job? = null
     private var learnedNoticeJob: Job? = null
 
+    private fun learnAsync(block: () -> Unit) {
+        runCatching { suggestExecutor.execute { runCatching { synchronized(learnLock) { block() } } } }
+    }
+
     private fun scheduleLearnFlush() {
-        learnFlushJob?.cancel()
-        learnFlushJob = launchSafe {
-            delay(6_000)
-            flushLearning()
+        synchronized(learnLock) {
+            learnFlushJob?.cancel()
+            learnFlushJob = launchSafe {
+                delay(6_000)
+                flushLearning()
+            }
         }
     }
 
     fun flushLearning() {
-        learnFlushJob?.cancel()
-        if (pendingWords.isEmpty() && pendingStrong.isEmpty() && pendingSuspects.isEmpty() &&
-            pendingPairs.isEmpty() && pendingChoices.isEmpty() && pendingProfileWords.isEmpty()
-        ) return
-        val words = pendingWords.toList()
-        val strong = pendingStrong.toList()
-        val suspects = pendingSuspects.toList()
-        val pairs = pendingPairs.toList()
-        val choices = pendingChoices.toList()
-        val profileWords = pendingProfileWords.toList()
+        val words: List<String>
+        val strong: List<String>
+        val suspects: List<String>
+        val pairs: List<Pair<String, String>>
+        val choices: List<Triple<String, String, Double>>
+        val profileWords: List<String>
         val profile = profileId.value
-        pendingWords.clear()
-        pendingStrong.clear()
-        pendingSuspects.clear()
-        pendingPairs.clear()
-        pendingChoices.clear()
-        pendingProfileWords.clear()
+        synchronized(learnLock) {
+            learnFlushJob?.cancel()
+            if (pendingWords.isEmpty() && pendingStrong.isEmpty() && pendingSuspects.isEmpty() &&
+                pendingPairs.isEmpty() && pendingChoices.isEmpty() && pendingProfileWords.isEmpty()
+            ) return
+            words = pendingWords.toList()
+            strong = pendingStrong.toList()
+            suspects = pendingSuspects.toList()
+            pairs = pendingPairs.toList()
+            choices = pendingChoices.toList()
+            profileWords = pendingProfileWords.toList()
+            pendingWords.clear()
+            pendingStrong.clear()
+            pendingSuspects.clear()
+            pendingPairs.clear()
+            pendingChoices.clear()
+            pendingProfileWords.clear()
+        }
         viewModelScope.launch(Dispatchers.Default + safeHandler) {
             val fresh = learnedWordsRepository.learnAndRank(words, pairs, strong, suspects, choices, profile, profileWords)
             if (fresh.isNotEmpty()) showLearned(fresh)
@@ -1901,17 +1924,19 @@ class KeyboardViewModel(
 
     private fun retractPending(word: String) {
         val n = normalizeForLearning(word)
-        pendingWords.removeAll { it == n }
-        pendingStrong.removeAll { it == n || it == word }
-        pendingSuspects.removeAll { it == n }
-        pendingPairs.removeAll { it.second == n }
-        pendingProfileWords.removeAll { it == word }
+        synchronized(learnLock) {
+            pendingWords.removeAll { it == n }
+            pendingStrong.removeAll { it == n || it == word }
+            pendingSuspects.removeAll { it == n }
+            pendingPairs.removeAll { it.second == n }
+            pendingProfileWords.removeAll { it == word }
+        }
     }
 
     private fun learnStrong(word: String) {
         if (!canLearn() || !LearnFilter.acceptable(word)) return
         rememberSession(word)
-        pendingStrong.add(word)
+        synchronized(learnLock) { pendingStrong.add(word) }
         flushLearning()
     }
 
@@ -1922,8 +1947,10 @@ class KeyboardViewModel(
         topShown.clear()
         val first = entries.firstOrNull { it.first.length >= 2 && finalKey.startsWith(it.first) } ?: return
         if (first.second != finalKey) {
-            pendingChoices.add(Triple(first.first, first.second, -0.5))
-            pendingChoices.add(Triple(first.first, finalKey, 0.5))
+            synchronized(learnLock) {
+                pendingChoices.add(Triple(first.first, first.second, -0.5))
+                pendingChoices.add(Triple(first.first, finalKey, 0.5))
+            }
         }
     }
 
@@ -1932,27 +1959,39 @@ class KeyboardViewModel(
         val chosenKey = BigDictionary.key(chosen.substringBefore(' '))
         topShown.clear()
         if (prefixKey.isEmpty() || chosenKey.isEmpty() || !chosenKey.startsWith(prefixKey)) return
-        pendingChoices.add(Triple(prefixKey, chosenKey, 1.0))
-        val index = shown.indexOf(chosen)
-        for (i in 0 until index) {
-            val other = shown[i]
-            if (other.contains(' ')) continue
-            val otherKey = BigDictionary.key(other)
-            if (otherKey.isNotEmpty() && otherKey != chosenKey && otherKey.startsWith(prefixKey)) {
-                pendingChoices.add(Triple(prefixKey, otherKey, -0.5))
+        synchronized(learnLock) {
+            pendingChoices.add(Triple(prefixKey, chosenKey, 1.0))
+            val index = shown.indexOf(chosen)
+            for (i in 0 until index) {
+                val other = shown[i]
+                if (other.contains(' ')) continue
+                val otherKey = BigDictionary.key(other)
+                if (otherKey.isNotEmpty() && otherKey != chosenKey && otherKey.startsWith(prefixKey)) {
+                    pendingChoices.add(Triple(prefixKey, otherKey, -0.5))
+                }
             }
         }
         scheduleLearnFlush()
     }
 
     private fun learnWord(word: String, before: String? = null) {
-        if (!canLearn() || word.length < 3) return
+        if (!canLearn()) return
+        if (word.length == 2) {
+            val shortLang = SuggestionEngine.languageOf(word, uiState.value.language)
+            if (LearnFilter.scriptOfWord(word) == 1 && SuggestionEngine.isKnown(word, shortLang, learnedKeys.value)) {
+                settleChoice(word)
+                synchronized(learnLock) { pendingProfileWords.add(word) }
+                scheduleLearnFlush()
+            }
+            return
+        }
+        if (word.length < 3) return
         settleChoice(word)
         if (!LearnFilter.acceptable(word)) return
-        pendingProfileWords.add(word)
+        synchronized(learnLock) { pendingProfileWords.add(word) }
         if (before != null && LearnFilter.looksLikeName(word, before)) {
             rememberSession(word)
-            pendingStrong.add(word)
+            synchronized(learnLock) { pendingStrong.add(word) }
             flushLearning()
             return
         }
@@ -1962,18 +2001,18 @@ class KeyboardViewModel(
         when {
             !BigDictionary.isLoaded(lang) -> {
                 if (speed == LearnSpeed.FAST) {
-                    pendingStrong.add(normalized)
+                    synchronized(learnLock) { pendingStrong.add(normalized) }
                     rememberSession(word)
-                } else pendingWords.add(normalized)
+                } else synchronized(learnLock) { pendingWords.add(normalized) }
             }
-            SuggestionEngine.isKnown(word, lang, learnedKeys.value) -> pendingWords.add(normalized)
+            SuggestionEngine.isKnown(word, lang, learnedKeys.value) -> synchronized(learnLock) { pendingWords.add(normalized) }
             speed == LearnSpeed.FAST -> {
-                pendingStrong.add(normalized)
+                synchronized(learnLock) { pendingStrong.add(normalized) }
                 rememberSession(word)
             }
-            isTypoLike(word, lang) || speed == LearnSpeed.CAREFUL -> pendingSuspects.add(normalized)
+            isTypoLike(word, lang) || speed == LearnSpeed.CAREFUL -> synchronized(learnLock) { pendingSuspects.add(normalized) }
             else -> {
-                pendingStrong.add(normalized)
+                synchronized(learnLock) { pendingStrong.add(normalized) }
                 rememberSession(word)
             }
         }
@@ -1989,13 +2028,15 @@ class KeyboardViewModel(
         val next = normalizeForLearning(word)
         val before2 = rest.trimEnd(' ').dropLast(prev.length)
         val prev2 = if (before2.endsWith(' ')) SuggestionEngine.currentWord(before2.trimEnd(' ')) else ""
-        pendingPairs.add(prev to next)
-        if (prev2.isNotEmpty()) pendingPairs.add("${BigDictionary.key(prev2)} ${BigDictionary.key(prev)}" to next)
-        if (prev2.isNotEmpty()) {
-            val before3 = before2.trimEnd(' ').dropLast(prev2.length)
-            val prev3 = if (before3.endsWith(' ')) SuggestionEngine.currentWord(before3.trimEnd(' ')) else ""
-            if (prev3.isNotEmpty()) {
-                pendingPairs.add("${BigDictionary.key(prev3)} ${BigDictionary.key(prev2)} ${BigDictionary.key(prev)}" to next)
+        synchronized(learnLock) {
+            pendingPairs.add(prev to next)
+            if (prev2.isNotEmpty()) pendingPairs.add("${BigDictionary.key(prev2)} ${BigDictionary.key(prev)}" to next)
+            if (prev2.isNotEmpty()) {
+                val before3 = before2.trimEnd(' ').dropLast(prev2.length)
+                val prev3 = if (before3.endsWith(' ')) SuggestionEngine.currentWord(before3.trimEnd(' ')) else ""
+                if (prev3.isNotEmpty()) {
+                    pendingPairs.add("${BigDictionary.key(prev3)} ${BigDictionary.key(prev2)} ${BigDictionary.key(prev)}" to next)
+                }
             }
         }
         scheduleLearnFlush()
@@ -2016,7 +2057,12 @@ class KeyboardViewModel(
     }
     private val suggestDispatcher = suggestExecutor.asCoroutineDispatcher()
 
+    init {
+        com.semo.keyboard.domain.logic.NeuralLm.onResult = { launchSafe { refreshSuggestions() } }
+    }
+
     override fun onCleared() {
+        com.semo.keyboard.domain.logic.NeuralLm.onResult = null
         suggestExecutor.shutdown()
         super.onCleared()
     }

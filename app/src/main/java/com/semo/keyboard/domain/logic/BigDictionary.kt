@@ -4,13 +4,15 @@ import com.semo.keyboard.domain.model.KeyboardLanguage
 
 object BigDictionary {
 
+    private class Swipe(val skeletons: Array<String>, val buckets: HashMap<Int, IntArray>)
+
     private class Index(
         val words: Array<String>,
         val keys: Array<String>,
-        val order: IntArray,
-        val skeletons: Array<String>,
-        val buckets: HashMap<Int, IntArray>
-    )
+        val order: IntArray
+    ) {
+        val swipe: Swipe by lazy(LazyThreadSafetyMode.PUBLICATION) { buildSwipe(words) }
+    }
 
     private val indices = java.util.concurrent.ConcurrentHashMap<KeyboardLanguage, Index>()
 
@@ -102,11 +104,8 @@ object BigDictionary {
         return sb.toString()
     }
 
-    private fun build(list: List<String>): Index {
-        val words = list.toTypedArray()
+    private fun buildSwipe(words: Array<String>): Swipe {
         val n = words.size
-        val keys = Array(n) { key(words[it]) }
-        val order = (0 until n).sortedBy { keys[it] }.toIntArray()
         val skeletons = Array(n) { skeleton(words[it]) }
         val tmp = HashMap<Int, ArrayList<Int>>()
         for (i in 0 until n) {
@@ -117,7 +116,15 @@ object BigDictionary {
         }
         val buckets = HashMap<Int, IntArray>(tmp.size * 2)
         for ((k, v) in tmp) buckets[k] = v.toIntArray()
-        return Index(words, keys, order, skeletons, buckets)
+        return Swipe(skeletons, buckets)
+    }
+
+    private fun build(list: List<String>): Index {
+        val words = list.toTypedArray()
+        val n = words.size
+        val keys = Array(n) { key(words[it]) }
+        val order = (0 until n).sortedBy { keys[it] }.toIntArray()
+        return Index(words, keys, order)
     }
 
     fun complete(prefix: String, language: KeyboardLanguage, limit: Int): List<String> {
@@ -158,7 +165,8 @@ object BigDictionary {
         action: (word: String, skeleton: String, rank: Int) -> Unit
     ) {
         val idx = indexOf(language) ?: return
-        val bucket = idx.buckets[(first.code shl 16) or last.code] ?: return
-        for (i in bucket) action(idx.words[i], idx.skeletons[i], i)
+        val swipe = idx.swipe
+        val bucket = swipe.buckets[(first.code shl 16) or last.code] ?: return
+        for (i in bucket) action(idx.words[i], swipe.skeletons[i], i)
     }
 }

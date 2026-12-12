@@ -36,6 +36,42 @@ object SuggestionEngine {
 
     private class Cand(val word: String, var score: Double)
 
+    private class LearnedIndex(val source: List<String>) {
+        private val keys: Array<String> = Array(source.size) { BigDictionary.key(source[it]) }
+        private val order: IntArray = (0 until source.size).sortedWith(compareBy<Int> { keys[it] }.thenBy { it }).toIntArray()
+
+        fun candidates(pk: String, cap: Int): IntArray {
+            var lo = 0
+            var hi = order.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (keys[order[mid]] < pk) lo = mid + 1 else hi = mid
+            }
+            val found = ArrayList<Int>()
+            var i = lo
+            while (i < order.size && keys[order[i]].startsWith(pk)) {
+                found.add(order[i])
+                i++
+            }
+            if (found.isEmpty()) return IntArray(0)
+            found.sort()
+            return IntArray(minOf(cap, found.size)) { found[it] }
+        }
+    }
+
+    @Volatile
+    private var learnedIndex: LearnedIndex? = null
+
+    private fun learnedIndexFor(list: List<String>): LearnedIndex {
+        val current = learnedIndex
+        if (current != null && current.source === list) return current
+        val built = LearnedIndex(list)
+        learnedIndex = built
+        return built
+    }
+
+    private const val LEARNED_CAP = 60
+
     fun clearCaches() {
         suggestCache.clear()
         correctionCache.clear()
@@ -99,10 +135,12 @@ object SuggestionEngine {
 
         if (context.isNotEmpty()) {
             val ck = BigDictionary.key(context)
+            val strong = bigrams as? StrongPairs
             if (context2.isNotEmpty()) {
-                bigrams[BigDictionary.key(context2) + " " + ck]?.forEachIndexed { i, w -> add(w, 140.0 - i * 3) }
+                val k2 = BigDictionary.key(context2) + " " + ck
+                bigrams[k2]?.forEachIndexed { i, w -> add(w, 50.0 + 90.0 * (strong?.strength(k2, i) ?: 1.0) - i * 2) }
             }
-            bigrams[ck]?.forEachIndexed { i, w -> add(w, 110.0 - i * 3) }
+            bigrams[ck]?.forEachIndexed { i, w -> add(w, 40.0 + 70.0 * (strong?.strength(ck, i) ?: 1.0) - i * 2) }
 
             for ((w, prob) in NgramModel.scored(language, context2, context)) add(w, 40.0 + prob * 70.0)
         } else {
@@ -110,12 +148,13 @@ object SuggestionEngine {
             for (w in NgramModel.starters(language, 12)) add(w, 35.0)
         }
 
-        var i = 0
-        for (w in learned) {
-            val sameScript = w.firstOrNull { it.isLetter() }?.let { scriptOf(it) == language.script } ?: false
-            if (!sameScript) continue
-            add(w, (60.0 - i * 0.6).coerceAtLeast(22.0))
-            if (++i > 400) break
+        if (learned.isNotEmpty()) {
+            for (pos in learnedIndexFor(learned).candidates(pk, LEARNED_CAP)) {
+                val w = learned[pos]
+                val sameScript = w.firstOrNull { it.isLetter() }?.let { scriptOf(it) == language.script } ?: false
+                if (!sameScript) continue
+                add(w, (60.0 - pos * 0.6).coerceAtLeast(22.0))
+            }
         }
 
         val builtIn = WordLists.forLanguage(language)

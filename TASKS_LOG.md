@@ -510,3 +510,14 @@
 - Static review only, no Gradle build or device run available here.
 
 - Build fix 3.31.1: added missing import kotlinx.coroutines.launch in data/UserData.kt (sensitive clip sweeper).
+
+- Audit fixes (learning, suggestions, performance, diagnostics):
+- Suggestions: learned words are looked up through a sorted prefix index (SuggestionEngine.LearnedIndex) instead of scanning the top 400, so rarely used learned words can complete. Learned pairs now score 40 + 70 * strength (50 + 90 * strength for two-word context) through the new StrongPairs map, instead of a flat 110 / 140.
+- Learning: LearnedWordsRepository decodes the word list once per stored string (WordsDecodeCache) and shares it between words, trustedWords, trustedKeys, protectedKeys and wordScores; manual field parsing replaces split. trustedKeys and protectedKeys keep the strongest entry per key instead of the oldest. Caps lowered to 60000 words, 120000 pairs, 20000 fixes. Prune computes each effective value once. Known two-letter Arabic words now reach the personal ranking.
+- Key path: learnWord and learnPair run on the suggestion thread (learnAsync) under learnLock; every access to the pending lists is guarded by the same lock. The word-end text read in handleKey still waits up to WORD_END_READ_MS on the main thread.
+- Neural model: NextWordModel uses NeuralLm.cached and requests missing contexts on a separate thread (semo-neural); NeuralLm.version invalidates the prediction cache and onResult refreshes the strip. The model is unloaded on TRIM_MEMORY_BACKGROUND or RUNNING_CRITICAL and reloaded when the window is shown in Arabic.
+- Dictionaries: BigDictionary builds the swipe skeleton index lazily. MainActivity.autoDownloadDictionaries now downloads English as well as Arabic (English only when enabled), each with its own retry timestamp. DictionaryManager retries the sentence download once.
+- UI: the three per-key drawBehind layers are merged into one.
+- Diagnostics: Memory reports process PSS and native heap; new Learned data probe (entries and size per list, warns above the caps); resource probes warn when reflection finds nothing; proguard keeps R$string, R$drawable, R$mipmap and R$raw fields so those probes work in release builds.
+- Tests: SuggestionIndexTest and ForgettingCurveTest added (ForgettingCurve is now internal). Logic files and tests were compiled and run on a plain JVM (9 tests pass). The Android-dependent changes were not built here.
+- Not changed: launcher icon default (hidden) and the READ_MEDIA_IMAGES screenshot permission, both product decisions; no English frequency list is bundled because none was available offline, so English quality depends on the automatic download.

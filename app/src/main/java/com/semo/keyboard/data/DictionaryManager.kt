@@ -209,7 +209,8 @@ object DictionaryManager {
 
         var sentenceCount = 0
         onProgress("جاري تنزيل جمل ${language.nativeName} لنموذج التتمة...")
-        val corpus = runCatching { fetchSentences(language) }.getOrNull().orEmpty()
+        var corpus = runCatching { fetchSentences(language) }.getOrNull().orEmpty()
+        if (corpus.size < 2000) corpus = runCatching { fetchSentences(language) }.getOrNull().orEmpty()
         if (corpus.size >= 2000) {
             onProgress("جاري بناء نموذج الجمل...")
             val seed = readSeedSentences(app, language)

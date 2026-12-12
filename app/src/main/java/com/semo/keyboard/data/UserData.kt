@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.semo.keyboard.domain.logic.BigDictionary
+import com.semo.keyboard.domain.logic.StrongPairs
 import com.semo.keyboard.domain.model.ClipItem
 import com.semo.keyboard.domain.model.TextShortcut
 import com.semo.keyboard.domain.model.clipFileName
@@ -37,7 +38,7 @@ private const val FIELD = "\u001F"
 
 internal class LearnedEntry(val first: String, val second: String, val permille: Int, val last: Long, val uses: Int = 1)
 
-private object ForgettingCurve {
+internal object ForgettingCurve {
     const val HALF_LIFE_HOURS = 120.0
     const val ESTABLISHED_USES = 3
     const val ESTABLISHED_TRUST = 0.25
@@ -82,10 +83,52 @@ private object ForgettingCurve {
         if (list.size <= max) return
 
         val drop = list.size - max
-        val weakest = list.indices.sortedBy { effective(list[it], now) }.take(drop).toHashSet()
+        val values = DoubleArray(list.size) { effective(list[it], now) }
+        val weakest = list.indices.sortedBy { values[it] }.take(drop).toHashSet()
         var i = 0
         list.removeAll { weakest.contains(i++) }
     }
+}
+
+private object WordsDecodeCache {
+    private var lastRaw: String? = null
+    private var lastList: List<LearnedEntry> = emptyList()
+
+    @Synchronized
+    fun get(raw: String?, decode: (String?) -> List<LearnedEntry>): List<LearnedEntry> {
+        if (raw == null) return decode(null)
+        if (raw === lastRaw) return lastList
+        val out = decode(raw)
+        lastRaw = raw
+        lastList = out
+        return out
+    }
+}
+
+private fun strongestByKey(entries: List<LearnedEntry>): Map<String, LearnedEntry> {
+    val now = ForgettingCurve.nowMinutes()
+    val out = HashMap<String, LearnedEntry>(entries.size * 2)
+    for (e in entries) {
+        val k = BigDictionary.key(e.first)
+        val old = out[k]
+        if (old == null || ForgettingCurve.effective(e, now) > ForgettingCurve.effective(old, now)) out[k] = e
+    }
+    return out
+}
+
+private fun fieldsOf(raw: String, start: Int, end: Int): List<String> {
+    val parts = ArrayList<String>(5)
+    var s = start
+    while (true) {
+        val f = raw.indexOf(FIELD, s)
+        if (f < 0 || f >= end) {
+            parts.add(raw.substring(s, end))
+            break
+        }
+        parts.add(raw.substring(s, f))
+        s = f + 1
+    }
+    return parts
 }
 
 private class DecayingKeySet(
@@ -505,7 +548,7 @@ class LearnedWordsRepository(context: Context) {
         .distinctUntilChanged()
         .map { raw ->
             val now = ForgettingCurve.nowMinutes()
-            decodeWords(raw)
+            decodeWordsShared(raw)
                 .map { it to ForgettingCurve.effective(it, now) }
                 .filter { it.second >= ForgettingCurve.FLOOR }
                 .sortedByDescending { it.second }
@@ -517,18 +560,18 @@ class LearnedWordsRepository(context: Context) {
         .distinctUntilChanged()
         .map { raw ->
             val now = ForgettingCurve.nowMinutes()
-            decodeWords(raw).filter { ForgettingCurve.trusted(it, now) }.map { it.first }
+            decodeWordsShared(raw).filter { ForgettingCurve.trusted(it, now) }.map { it.first }
         }
 
     val trustedKeys: Flow<Set<String>> = store.prefs
         .map { p: LearnedPrefs -> p[key] }
         .distinctUntilChanged()
-        .map { raw -> DecayingKeySet(decodeWords(raw).associateBy { BigDictionary.key(it.first) }) }
+        .map { raw -> DecayingKeySet(strongestByKey(decodeWordsShared(raw))) }
 
     val protectedKeys: Flow<Set<String>> = store.prefs
         .map { p: LearnedPrefs -> p[key] }
         .distinctUntilChanged()
-        .map { raw -> DecayingKeySet(decodeWords(raw).associateBy { BigDictionary.key(it.first) }, DecayingKeySet.MODE_PROTECTED) }
+        .map { raw -> DecayingKeySet(strongestByKey(decodeWordsShared(raw)), DecayingKeySet.MODE_PROTECTED) }
 
     val learnedFixes: Flow<Map<String, String>> = store.prefs
         .map { p: LearnedPrefs -> p[fixesKey] }
@@ -544,7 +587,7 @@ class LearnedWordsRepository(context: Context) {
         if (k.isEmpty()) return 0.0
         val raw = store.prefs.first()[key]
         val now = ForgettingCurve.nowMinutes()
-        return decodeWords(raw).filter { BigDictionary.key(it.first) == k }.maxOfOrNull { ForgettingCurve.effective(it, now) } ?: 0.0
+        return decodeWordsShared(raw).filter { BigDictionary.key(it.first) == k }.maxOfOrNull { ForgettingCurve.effective(it, now) } ?: 0.0
     }
 
     suspend fun learnFix(typed: String, fixed: String, weight: Int = 1) {
@@ -755,7 +798,7 @@ class LearnedWordsRepository(context: Context) {
         .map { raw ->
             val now = ForgettingCurve.nowMinutes()
             val out = HashMap<String, Double>()
-            for (e in decodeWords(raw)) {
+            for (e in decodeWordsShared(raw)) {
                 val v = ForgettingCurve.effective(e, now)
                 if (v < ForgettingCurve.FLOOR) continue
                 val k = BigDictionary.key(e.first)
@@ -881,31 +924,50 @@ class LearnedWordsRepository(context: Context) {
 
     private fun clean(s: String): String = s.trim().replace(SEP, "").replace(FIELD, "")
 
-    private fun decodeWords(raw: String?, now: Long = ForgettingCurve.nowMinutes()): List<LearnedEntry> =
-        if (raw.isNullOrEmpty()) emptyList() else raw.split(SEP).filter { it.isNotEmpty() }.map { e ->
-            val parts = e.split(FIELD)
-            if (parts.size >= 3) {
-                val permille = parts[1].toIntOrNull() ?: 0
-                val uses = parts.getOrNull(3)?.toIntOrNull() ?: ForgettingCurve.estimateUses(permille)
-                LearnedEntry(parts[0], "", permille, parts[2].toLongOrNull() ?: now, uses)
-            } else {
-                LearnedEntry(parts[0], "", ForgettingCurve.fromLegacyCount(parts.getOrNull(1)?.toIntOrNull() ?: 1), now)
-            }
-        }
+    private fun decodeWordsShared(raw: String?): List<LearnedEntry> = WordsDecodeCache.get(raw) { decodeWords(it) }
 
-    private fun decodePairEntries(raw: String?, now: Long): List<LearnedEntry> =
-        if (raw.isNullOrEmpty()) emptyList() else raw.split(SEP).mapNotNull { e ->
-            val parts = e.split(FIELD)
+    private fun decodeWords(raw: String?, now: Long = ForgettingCurve.nowMinutes()): List<LearnedEntry> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<LearnedEntry>(raw.length / 24 + 1)
+        var start = 0
+        while (start <= raw.length) {
+            var end = raw.indexOf(SEP, start)
+            if (end < 0) end = raw.length
+            if (end > start) {
+                val parts = fieldsOf(raw, start, end)
+                if (parts.size >= 3) {
+                    val permille = parts[1].toIntOrNull() ?: 0
+                    val uses = parts.getOrNull(3)?.toIntOrNull() ?: ForgettingCurve.estimateUses(permille)
+                    out.add(LearnedEntry(parts[0], "", permille, parts[2].toLongOrNull() ?: now, uses))
+                } else {
+                    out.add(LearnedEntry(parts[0], "", ForgettingCurve.fromLegacyCount(parts.getOrNull(1)?.toIntOrNull() ?: 1), now))
+                }
+            }
+            start = end + 1
+        }
+        return out
+    }
+
+    private fun decodePairEntries(raw: String?, now: Long): List<LearnedEntry> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<LearnedEntry>(raw.length / 32 + 1)
+        var start = 0
+        while (start <= raw.length) {
+            var end = raw.indexOf(SEP, start)
+            if (end < 0) end = raw.length
+            val parts = fieldsOf(raw, start, end)
             when {
                 parts.size >= 4 -> {
                     val permille = parts[2].toIntOrNull() ?: 0
                     val uses = parts.getOrNull(4)?.toIntOrNull() ?: ForgettingCurve.estimateUses(permille)
-                    LearnedEntry(parts[0], parts[1], permille, parts[3].toLongOrNull() ?: now, uses)
+                    out.add(LearnedEntry(parts[0], parts[1], permille, parts[3].toLongOrNull() ?: now, uses))
                 }
-                parts.size == 3 -> LearnedEntry(parts[0], parts[1], ForgettingCurve.fromLegacyCount(parts[2].toIntOrNull() ?: 1), now)
-                else -> null
+                parts.size == 3 -> out.add(LearnedEntry(parts[0], parts[1], ForgettingCurve.fromLegacyCount(parts[2].toIntOrNull() ?: 1), now))
             }
+            start = end + 1
         }
+        return out
+    }
 
     private fun decodeRawPairs(raw: String?, now: Long = ForgettingCurve.nowMinutes()): List<LearnedEntry> =
         decodePairEntries(raw, now)
@@ -918,20 +980,27 @@ class LearnedWordsRepository(context: Context) {
 
     private fun decodePairs(raw: String?): Map<String, List<String>> {
         val now = ForgettingCurve.nowMinutes()
-        return decodeRawPairs(raw, now)
+        val grouped = decodeRawPairs(raw, now)
             .map { it to ForgettingCurve.effective(it, now) }
             .filter { it.second >= ForgettingCurve.FLOOR }
             .groupBy({ it.first.first }, { it.first.second to it.second })
-            .mapValues { entry -> entry.value.sortedByDescending { it.second }.map { it.first } }
+        val words = HashMap<String, List<String>>(grouped.size * 2)
+        val strengths = HashMap<String, DoubleArray>(grouped.size * 2)
+        for ((k, list) in grouped) {
+            val sorted = list.sortedByDescending { it.second }
+            words[k] = sorted.map { it.first }
+            strengths[k] = DoubleArray(sorted.size) { sorted[it].second.coerceIn(0.0, 1.0) }
+        }
+        return StrongPairs(words, strengths)
     }
 
     private companion object {
 
-        const val MAX_WORDS = 1_000_000
-        const val MAX_PAIRS = 1_000_000
+        const val MAX_WORDS = 60_000
+        const val MAX_PAIRS = 120_000
         const val MAX_IGNORED = 20_000
         const val MAX_BLOCKED = 50_000
-        const val MAX_FIXES = 100_000
+        const val MAX_FIXES = 20_000
         const val MAX_CANDIDATES = 300
         const val CANDIDATE_TTL_MIN = 14L * 24L * 60L
         const val MAX_RANK_CHOICES = 1500

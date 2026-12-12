@@ -127,7 +127,7 @@ object NextWordModel {
         prev2: String = "",
         prev3: String = ""
     ): List<String> {
-        val key = "${language.name}|$prev|$prev2|$prev3|$limit|${ModelVersion.current()}|${System.identityHashCode(learned)}|${learned.size}|${NeuralLm.ready}"
+        val key = "${language.name}|$prev|$prev2|$prev3|$limit|${ModelVersion.current()}|${System.identityHashCode(learned)}|${learned.size}|${NeuralLm.ready}|${NeuralLm.version}"
         predictCache.get(key)?.let { return it }
         val result = predictUncached(prev, language, learned, limit, prev2, prev3)
         predictCache.put(key, result)
@@ -157,7 +157,9 @@ object NextWordModel {
         learned[k]?.forEach { if (out.size < limit) out.add(it) }
         if (out.size < limit && language == KeyboardLanguage.ARABIC && NeuralLm.ready) {
             val ctx = listOf(prev3, prev2, prev).filter { it.isNotEmpty() }
-            for (w in NeuralLm.nextWords(ctx, limit)) {
+            val neural = NeuralLm.cached(ctx, limit)
+            if (neural == null) NeuralLm.request(ctx)
+            else for (w in neural) {
                 if (out.size >= limit) break
                 if (out.none { it.equals(w, ignoreCase = true) }) out.add(w)
             }

@@ -986,6 +986,10 @@ class SemoKeyboardService :
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         KeyboardStatusHelper.setImeVisible(this, true)
         if (::viewModel.isInitialized) viewModel.setNavSetting(detectNavButtons())
+        if (::viewModel.isInitialized && viewModel.uiState.value.language == com.semo.keyboard.domain.model.KeyboardLanguage.ARABIC) {
+            aiHandler.removeCallbacks(neuralUnload)
+            requestNeuralLm()
+        }
         captureClipboard()
         captureScreenshot(SHOT_SHOW_DELAYS)
         pollInterval = POLL_BASE_MS
@@ -1020,6 +1024,10 @@ class SemoKeyboardService :
             com.semo.keyboard.data.CacheCleaner.clearMemory()
         } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             com.semo.keyboard.data.CacheCleaner.clearMemory()
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            aiHandler.removeCallbacks(neuralUnload)
+            aiHandler.post(neuralUnload)
         }
     }
 

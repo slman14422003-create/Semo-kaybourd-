@@ -101,7 +101,9 @@ object DiagnosticsRunner {
             val rt = Runtime.getRuntime()
             val used = rt.totalMemory() - rt.freeMemory()
             val max = rt.maxMemory()
-            val text = "device free ${size(mi.availMem)} of ${size(mi.totalMem)}, lowMemory=${mi.lowMemory}, heap ${size(used)} of ${size(max)}, memoryClass=${am.memoryClass}MB"
+            val pssInfo = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(pssInfo)
+            val text = "device free ${size(mi.availMem)} of ${size(mi.totalMem)}, lowMemory=${mi.lowMemory}, heap ${size(used)} of ${size(max)}, memoryClass=${am.memoryClass}MB, process pss ${size(pssInfo.totalPss * 1024L)}, native heap ${size(android.os.Debug.getNativeHeapAllocatedSize())}"
             if (mi.lowMemory || used > max * 0.85) warn(text) else pass(text)
         }
 
@@ -236,7 +238,8 @@ object DiagnosticsRunner {
                     if (problems.size < 8) problems.add("${f.name}: placeholders differ")
                 }
             }
-            if (problems.isEmpty()) pass("$count strings") else fail("${problems.size}+ problems of $count: ${problems.joinToString("; ")}")
+            if (count == 0) warn("resource reflection found nothing, check proguard keep rules for R classes")
+            else if (problems.isEmpty()) pass("$count strings") else fail("${problems.size}+ problems of $count: ${problems.joinToString("; ")}")
         }
 
         c.probe(g, "Drawables and icons inflate") {
@@ -250,7 +253,8 @@ object DiagnosticsRunner {
                     if (!ok) bad.add(f.name)
                 }
             }
-            if (bad.isEmpty()) pass("$count resources") else fail("${bad.size} of $count failed: ${bad.take(8).joinToString()}")
+            if (count == 0) warn("resource reflection found nothing, check proguard keep rules for R classes")
+            else if (bad.isEmpty()) pass("$count resources") else fail("${bad.size} of $count failed: ${bad.take(8).joinToString()}")
         }
 
         c.probe(g, "Sound files") {
@@ -265,7 +269,8 @@ object DiagnosticsRunner {
                 val ok = read == 4 && (tag == "RIFF" || tag == "OggS")
                 if (!ok) bad.add(f.name)
             }
-            if (bad.isEmpty()) pass("$count files") else fail("unreadable or wrong format: ${bad.joinToString()}")
+            if (count == 0) warn("resource reflection found nothing, check proguard keep rules for R classes")
+            else if (bad.isEmpty()) pass("$count files") else fail("unreadable or wrong format: ${bad.joinToString()}")
         }
     }
 
@@ -407,6 +412,38 @@ object DiagnosticsRunner {
                 }
             } finally {
                 tmp.delete()
+            }
+        }
+
+        c.probe(g, "Learned data") {
+            val file = app.getDatabasePath("semo_learned.db")
+            if (!file.exists()) {
+                info("no learned data yet")
+            } else {
+                val db = android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+                try {
+                    val parts = ArrayList<String>()
+                    var chars = 0L
+                    var overCap = false
+                    val query = "SELECT CASE WHEN INSTR(k, '~') > 0 THEN SUBSTR(k, 1, INSTR(k, '~') - 1) ELSE k END AS name, " +
+                        "SUM(LENGTH(v)), SUM(LENGTH(v) - LENGTH(REPLACE(v, char(30), '')) + 1) FROM kv GROUP BY name"
+                    db.rawQuery(query, null).use { cur ->
+                        while (cur.moveToNext()) {
+                            val name = cur.getString(0)
+                            val len = cur.getLong(1)
+                            val entries = cur.getLong(2)
+                            chars += len
+                            if (name == "learned_words" || name == "learned_bigrams" || name == "learned_fixes") {
+                                parts.add("$name ~$entries entries ${size(len * 2)}")
+                                if ((name == "learned_words" && entries > 60_000) || (name == "learned_bigrams" && entries > 120_000) || (name == "learned_fixes" && entries > 20_000)) overCap = true
+                            }
+                        }
+                    }
+                    val text = "${size(chars * 2)} total" + if (parts.isEmpty()) "" else "; " + parts.joinToString("; ")
+                    if (overCap || chars * 2 > 6L * 1_048_576L) warn(text) else pass(text)
+                } finally {
+                    db.close()
+                }
             }
         }
 

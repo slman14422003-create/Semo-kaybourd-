@@ -1597,11 +1597,7 @@ private fun RowScope.KeyButton(
                             cornerRadius = CornerRadius(metrics.keyRadius.toPx())
                         )
                     }
-                }
-                .drawBehind {
                     drawOutline(bgShape.createOutline(size, layoutDirection, this), animBg.value)
-                }
-                .drawBehind {
                     if (!def.plain) drawFrostKey(frostSpec, metrics.keyRadius.toPx())
                 },
             contentAlignment = Alignment.Center

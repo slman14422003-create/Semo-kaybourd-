@@ -36,3 +36,8 @@
 
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+
+-keep class com.semo.keyboard.R$string { public static <fields>; }
+-keep class com.semo.keyboard.R$drawable { public static <fields>; }
+-keep class com.semo.keyboard.R$mipmap { public static <fields>; }
+-keep class com.semo.keyboard.R$raw { public static <fields>; }
