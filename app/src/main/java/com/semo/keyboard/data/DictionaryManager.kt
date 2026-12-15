@@ -8,6 +8,7 @@ import com.semo.keyboard.domain.logic.SpellIndex
 import com.semo.keyboard.domain.logic.ValidWords
 import com.semo.keyboard.domain.model.KeyboardLanguage
 import com.semo.keyboard.domain.model.Script
+import com.semo.keyboard.util.DeviceTier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -28,6 +29,9 @@ object DictionaryManager {
     )
     private const val TATOEBA_URL = "https://downloads.tatoeba.org/exports/per_language"
     private const val MAX_WORDS = 250_000
+    private const val LOAD_WORDS_LOW_END = 150_000
+    private const val LOAD_TRI_LOW_END = 120_000
+    private const val LOAD_TRI_NORMAL = 400_000
 
     private const val MIN_WORD_COUNT = 3L
 
@@ -75,6 +79,17 @@ object DictionaryManager {
             }
         }.getOrNull().orEmpty()
 
+    private fun readDownloaded(file: File, cap: Int): List<String> = runCatching {
+        val out = ArrayList<String>(minOf(cap, 1 shl 16))
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                if (out.size >= cap) break
+                if (line.isNotBlank()) out.add(line)
+            }
+        }
+        out
+    }.getOrNull().orEmpty()
+
     private fun merged(context: Context, language: KeyboardLanguage, downloaded: List<String>): List<String> {
         val all = LinkedHashSet<String>()
         all.addAll(readCore(context, language))
@@ -116,9 +131,10 @@ object DictionaryManager {
         val unlocked = app.isUserStorageUnlocked()
         if (language == KeyboardLanguage.ARABIC) ArabicPacks.attach(app)
 
+        val lowEnd = DeviceTier.isLowEnd(app)
         val wf = wordsFile(app, language)
         val downloaded = if (unlocked && wf.exists()) {
-            runCatching { wf.readLines(Charsets.UTF_8).filter { it.isNotBlank() } }.getOrNull().orEmpty()
+            readDownloaded(wf, if (lowEnd) LOAD_WORDS_LOW_END else MAX_WORDS)
         } else emptyList()
         val words = merged(app, language, downloaded)
         if (words.isNotEmpty()) {
@@ -129,7 +145,8 @@ object DictionaryManager {
         val mf = modelFile(app, language)
         var model: NgramModel.Model? = null
         if (unlocked && mf.exists()) {
-            model = runCatching { mf.useLines(Charsets.UTF_8) { NgramModel.parse(it) } }.getOrNull()
+            val triLimit = if (lowEnd) LOAD_TRI_LOW_END else LOAD_TRI_NORMAL
+            model = runCatching { mf.useLines(Charsets.UTF_8) { NgramModel.parse(it, triLimit) } }.getOrNull()
         }
         if (model == null || model.isEmpty) {
             val seed = readSeedSentences(app, language)
@@ -138,13 +155,19 @@ object DictionaryManager {
         if (model != null && !model.isEmpty) NgramModel.set(language, model) else NgramModel.clear(language)
     }
 
-    fun loadAll(context: Context) {
+    fun loadAll(context: Context, preferred: KeyboardLanguage? = null) {
         val app = context.applicationContext
         appContext = app
         val enabled = runCatching {
             runBlocking { SettingsRepository(app).settings.first().enabledLanguages }
         }.getOrNull() ?: listOf(KeyboardLanguage.ENGLISH, KeyboardLanguage.ARABIC)
-        for (language in enabled) runCatching { load(app, language) }
+        val ordered = if (preferred != null && preferred in enabled) {
+            listOf(preferred) + enabled.filter { it != preferred }
+        } else enabled
+        for (language in ordered) {
+            if (BigDictionary.isLoaded(language) && NgramModel.isLoaded(language)) continue
+            runCatching { load(app, language) }
+        }
     }
 
     fun ensureLoaded(language: KeyboardLanguage) {

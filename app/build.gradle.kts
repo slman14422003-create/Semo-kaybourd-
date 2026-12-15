@@ -14,8 +14,8 @@ android {
         applicationId = "com.semo.keyboard"
         minSdk = 26
         targetSdk = 37
-        versionCode = 87
-        versionName = "3.32.0"
+        versionCode = 88
+        versionName = "3.32.1"
         ndk {
             debugSymbolLevel = "NONE"
             if (!providers.gradleProperty("includeX86").isPresent) abiFilters += listOf("arm64-v8a", "armeabi-v7a")

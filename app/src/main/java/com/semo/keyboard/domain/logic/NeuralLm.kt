@@ -122,7 +122,7 @@ object NeuralLm {
             val e = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions()
             opts.setIntraOpNumThreads(2)
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
             val s = e.createSession(modelFile.absolutePath, opts)
             // the tokenizer must be the one the model was trained with: every token id has to be a valid embedding row,
             // otherwise ONNX Runtime fails on every query ("indices element out of data bounds") and no suggestion is ever produced

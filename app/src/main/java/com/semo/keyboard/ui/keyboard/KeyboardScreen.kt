@@ -226,7 +226,7 @@ fun KeyboardScreen(
     val alternatesOpen by viewModel.alternatesOpen.collectAsState()
     var settingsWaitExpired by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(450)
+        delay(180)
         settingsWaitExpired = true
     }
     if (!state.ready && !settingsWaitExpired) {

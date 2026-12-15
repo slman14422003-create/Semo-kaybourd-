@@ -153,11 +153,6 @@ class KeyboardViewModel(
 
     private val safeHandler = CoroutineExceptionHandler { _, _ -> }
 
-    /** Builds the (large) emoji lists off the main thread so the first opening of the panel is instant. */
-    init {
-        launchSafe { withContext(Dispatchers.Default) { supportedEmojiCache.size } }
-    }
-
     private fun launchSafe(block: suspend CoroutineScope.() -> Unit): Job =
         viewModelScope.launch(safeHandler, block = block)
 

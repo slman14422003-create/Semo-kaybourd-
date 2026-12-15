@@ -86,6 +86,12 @@ import kotlinx.coroutines.yield
 
 private const val COMMIT_CHUNK = 4_000
 private const val NEURAL_IDLE_MS = 300_000L
+private const val NEURAL_START_DELAY_MS = 2_500L
+private const val NEURAL_MIN_AVAIL_BYTES = 380_000_000L
+private const val DICT_START_DELAY_MS = 700L
+private const val EXTRAS_START_DELAY_MS = 1_200L
+private const val EMOJI_PREWARM_DELAY_MS = 3_500L
+private const val CACHE_CYCLE_START_DELAY_MS = 20_000L
 private const val COMMIT_CHUNK_BIG = 24_000
 private const val COMMIT_BIG_THRESHOLD = 200_000
 private const val PASTE_TARGET_MS = 45L
@@ -205,15 +211,33 @@ class SemoKeyboardService :
     private val aiThread = HandlerThread("semo-ai", android.os.Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
     private val aiHandler = Handler(aiThread.looper)
     @Volatile private var neuralRequested = false
+    private val neuralLoad = Runnable {
+        if (!neuralRequested) return@Runnable
+        if (!neuralAffordable()) {
+            neuralRequested = false
+            return@Runnable
+        }
+        runCatching { com.semo.keyboard.domain.logic.NeuralLm.load(applicationContext) }
+    }
+
     private val neuralUnload = Runnable {
+        aiHandler.removeCallbacks(neuralLoad)
         com.semo.keyboard.domain.logic.NeuralLm.unload()
         neuralRequested = false
+    }
+
+    private fun neuralAffordable(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return true
+        val info = android.app.ActivityManager.MemoryInfo()
+        runCatching { am.getMemoryInfo(info) }.onFailure { return true }
+        return !info.lowMemory && info.availMem >= NEURAL_MIN_AVAIL_BYTES
     }
 
     private fun requestNeuralLm() {
         if (neuralRequested) return
         neuralRequested = true
-        aiHandler.post { runCatching { com.semo.keyboard.domain.logic.NeuralLm.load(applicationContext) } }
+        aiHandler.removeCallbacks(neuralLoad)
+        aiHandler.postDelayed(neuralLoad, NEURAL_START_DELAY_MS)
     }
 
     @Volatile private var hasSelection = false
@@ -483,9 +507,12 @@ class SemoKeyboardService :
         }
 
         loadHandler.post { runCatching { com.semo.keyboard.domain.logic.AutoCorrect.attach(applicationContext) } }
-        loadHandler.post { runCatching { com.semo.keyboard.domain.logic.EmojiSearch.attach(applicationContext) } }
-        loadHandler.post { runCatching { com.semo.keyboard.domain.logic.SentenceRules.attach(applicationContext) } }
-        loadHandler.post { runCatching { DictionaryManager.loadAll(applicationContext) } }
+        loadHandler.postDelayed({ runCatching { com.semo.keyboard.domain.logic.SentenceRules.attach(applicationContext) } }, EXTRAS_START_DELAY_MS)
+        loadHandler.postDelayed({ runCatching { com.semo.keyboard.domain.logic.EmojiSearch.attach(applicationContext) } }, EXTRAS_START_DELAY_MS)
+        loadHandler.postDelayed({
+            val preferred = if (::viewModel.isInitialized) viewModel.uiState.value.language else null
+            runCatching { DictionaryManager.loadAll(applicationContext, preferred) }
+        }, DICT_START_DELAY_MS)
         serviceScope.launch {
             viewModel.uiState
                 .map { it.language }
@@ -500,7 +527,7 @@ class SemoKeyboardService :
                     }
                 }
         }
-        loadHandler.post { runCatching { VoskModelManager.cleanLeftovers(applicationContext) } }
+        loadHandler.postDelayed({ runCatching { VoskModelManager.cleanLeftovers(applicationContext) } }, CACHE_CYCLE_START_DELAY_MS)
         hapticHandler.post { runCatching { if (hasVibrator) hapticEffects.size } }
     }
 
@@ -833,7 +860,8 @@ class SemoKeyboardService :
     private fun detectNavButtons(): Boolean = com.semo.keyboard.util.NavigationMode.usesButtons(this)
 
     private fun startCacheCycle() {
-        serviceScope.launch {
+        serviceScope.launch(Dispatchers.IO) {
+            delay(CACHE_CYCLE_START_DELAY_MS)
             while (isActive) {
                 val wait = com.semo.keyboard.data.CacheCleaner.millisUntilNext(applicationContext)
                 if (wait > 0L) delay(wait)
@@ -849,9 +877,9 @@ class SemoKeyboardService :
     }
 
     private fun prewarmAssets() {
-        loadHandler.post {
+        loadHandler.postDelayed({
             runCatching { com.semo.keyboard.ui.keyboard.supportedEmojiCache.size }
-        }
+        }, EMOJI_PREWARM_DELAY_MS)
     }
 
     override fun onCreateInputView(): View {

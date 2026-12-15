@@ -1,5 +1,15 @@
 # سجل المهام
 
+## Task: Startup stall fix (v3.32.1, versionCode 88)
+- Reported: keyboard takes very long to appear on cold start (blank area under the field) and sometimes hangs. Not built, not run on a device; static review only. Check CI first.
+- Suspected cause: everything heavy started at once in onCreate (dictionaries up to 250k words, n-gram model parse with millions of temporary objects, 21 MB ONNX session with ALL_OPT, emoji glyph probing twice) on a 4 GB phone, so heap pressure and GC pauses froze the UI thread.
+- ime/SemoKeyboardService.kt: staged loading. AutoCorrect immediately; dictionaries after 700 ms (current language first, DictionaryManager.loadAll(context, preferred)); SentenceRules and EmojiSearch after 1.2 s; emoji glyph prewarm once after 3.5 s (the duplicate in KeyboardViewModel init is removed); Vosk leftovers cleanup and the cache cycle after 20 s, and the cache cycle now runs on Dispatchers.IO. Neural LM load waits 2.5 s and is skipped when available RAM is under about 380 MB or the system reports low memory (retried on the next window show).
+- data/DictionaryManager.kt: downloaded word list is streamed and capped (150k words on low-end, 250k otherwise); n-gram trigram contexts capped (120k low-end, 400k otherwise); loadAll skips languages already loaded.
+- domain/logic/NgramModel.kt: parse(lines, triLimit) rewritten without split/filter, with shared word strings, so far less garbage and heap. File format unchanged.
+- domain/logic/NeuralLm.kt: ONNX graph optimization BASIC_OPT instead of ALL_OPT (faster, lighter load).
+- ui/keyboard/KeyboardScreen.kt: settings wait fallback 450 ms to 180 ms.
+- Test: force stop the app, open a chat field, time to first keys; repeat with Arabic as the current language; then check the Diagnostics page.
+
 ## Task: Performance pass 2 (v3.32.0, versionCode 87)
 - Shared key preview balloon (one node, layout-phase positioning, cached outlines), single graphicsLayer for rows with spring instead of tween, showSlide 420ms to 250ms, strip AnimatedContent without SizeTransform, low-end defaults (blurKeys off, animation FAST) via util/DeviceTier.kt, cached key glass brushes, frame timing (util/FramePerf.kt) in the Diagnostics page, KeyClickPlayer created off the main thread.
 - Not done: single touch handler for the key grid (too risky without a build and a device), removal of key(state.page) (colour cross-fade and stale popup state risk). Details and manual test list in SKILL.md.

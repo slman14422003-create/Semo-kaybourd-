@@ -287,29 +287,77 @@ object NgramModel {
         return sb.toString()
     }
 
-    fun parse(lines: Sequence<String>): Model {
+    private fun readCount(line: String, from: Int, to: Int): Int {
+        if (from >= to) return 1
+        var v = 0
+        for (i in from until to) {
+            val d = line[i] - '0'
+            if (d < 0 || d > 9) return 1
+            v = v * 10 + d
+        }
+        return v
+    }
+
+    fun parse(lines: Sequence<String>, triLimit: Int = Int.MAX_VALUE): Model {
         val bi = HashMap<String, Cont>()
         val tri = HashMap<String, Cont>()
+        val pool = HashMap<String, String>(1 shl 16)
         for (line in lines) {
-            val parts = line.split('\t')
-            if (parts.size < 4) continue
-            val entries = parts[2].split(' ').filter { it.isNotEmpty() }
-            val words = ArrayList<String>(entries.size)
-            val counts = ArrayList<Int>(entries.size)
-            for (e in entries) {
-                val i = e.lastIndexOf(':')
-                if (i <= 0) continue
-                words.add(e.substring(0, i))
-                counts.add(e.substring(i + 1).toIntOrNull() ?: 1)
+            if (line.length < 8) continue
+            val isTri = line[0] == 'T'
+            if (!isTri && line[0] != 'B') continue
+            if (isTri && tri.size >= triLimit) continue
+            val t1 = line.indexOf('\t')
+            if (t1 != 1) continue
+            val t2 = line.indexOf('\t', t1 + 1)
+            if (t2 < 0) continue
+            val t3 = line.indexOf('\t', t2 + 1)
+            if (t3 < 0) continue
+            var cap = 1
+            for (i in t2 + 1 until t3) if (line[i] == ' ') cap++
+            val ws = arrayOfNulls<String>(cap)
+            val cs = IntArray(cap)
+            var n = 0
+            var sum = 0
+            var pos = t2 + 1
+            while (pos < t3) {
+                var e = line.indexOf(' ', pos)
+                if (e < 0 || e > t3) e = t3
+                if (e > pos) {
+                    val colon = line.lastIndexOf(':', e - 1)
+                    if (colon > pos) {
+                        val word = line.substring(pos, colon)
+                        val shared = pool[word] ?: word.also { pool[it] = it }
+                        val count = readCount(line, colon + 1, e)
+                        ws[n] = shared
+                        cs[n] = count
+                        sum += count
+                        n++
+                    }
+                }
+                pos = e + 1
             }
-            if (words.isEmpty()) continue
-            val cont = Cont(words.toTypedArray(), counts.toIntArray(), parts[3].toIntOrNull() ?: counts.sum())
-            when (parts[0]) {
-                "B" -> bi[parts[1]] = cont
-                "T" -> tri[parts[1]] = cont
-            }
+            if (n == 0) continue
+            val t4 = line.indexOf('\t', t3 + 1)
+            val total = if (t4 < 0) readCountOrDefault(line, t3 + 1, line.length, sum) else readCountOrDefault(line, t3 + 1, t4, sum)
+            @Suppress("UNCHECKED_CAST")
+            val words = (if (n == cap) ws else ws.copyOf(n)) as Array<String>
+            val cont = Cont(words, if (n == cap) cs else cs.copyOf(n), total)
+            val ctx = line.substring(t1 + 1, t2)
+            if (isTri) tri[ctx] = cont else bi[ctx] = cont
         }
         return Model(bi, tri)
+    }
+
+    private fun readCountOrDefault(line: String, from: Int, to: Int, fallback: Int): Int {
+        if (from >= to) return fallback
+        var v = 0
+        for (i in from until to) {
+            val d = line[i] - '0'
+            if (d < 0 || d > 9) return fallback
+            v = v * 10 + d
+        }
+        return v
     }
 }
 
