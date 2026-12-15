@@ -415,7 +415,8 @@ data class KeyboardUiState(
     val navButtons: Boolean = false,
     val keyboardTheme: KeyboardTheme = KeyboardTheme.IOS,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
-    val autoCacheClear: Boolean = true
+    val autoCacheClear: Boolean = true,
+    val ready: Boolean = false
 )
 
 @Immutable

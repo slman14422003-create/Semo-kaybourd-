@@ -44,8 +44,11 @@ import com.semo.keyboard.diag.DiagLevel
 import com.semo.keyboard.diag.DiagnosticsRunner
 import com.semo.keyboard.ui.appString
 import com.semo.keyboard.ui.theme.SemoPalette
+import com.semo.keyboard.util.DeviceTier
+import com.semo.keyboard.util.FramePerf
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DiagFail = Color(0xFFFF453A)
@@ -89,6 +92,14 @@ internal fun DiagnosticsPage(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { start() }
+
+    var perf by remember { mutableStateOf(FramePerf.snapshot()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            perf = FramePerf.snapshot()
+            delay(1_000L)
+        }
+    }
 
     val fails = items.count { it.level == DiagLevel.FAIL }
     val warns = items.count { it.level == DiagLevel.WARN }
@@ -161,6 +172,50 @@ internal fun DiagnosticsPage(onBack: () -> Unit) {
                     if (index > 0) Divider()
                     DiagRow(item)
                 }
+            }
+        }
+
+        Section(appString(R.string.diag_frames_title)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val lowEnd = DeviceTier.isLowEnd(context)
+                val ramGb = DeviceTier.totalRamBytes(context) / 1_073_741_824f
+                Text(
+                    appString(if (lowEnd) R.string.diag_tier_low else R.string.diag_tier_std).format(Locale.US, ramGb),
+                    color = SemoPalette.TextSecondary,
+                    fontSize = 12.sp
+                )
+                if (perf.sampled == 0) {
+                    Text(appString(R.string.diag_frames_empty), color = SemoPalette.TextHint, fontSize = 12.sp)
+                } else {
+                    Text(
+                        appString(R.string.diag_frames_stats).format(Locale.US, perf.sampled, perf.avgMs, perf.p95Ms),
+                        color = SemoPalette.TextPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        appString(R.string.diag_frames_slow).format(Locale.US, perf.slowFrames, perf.frames, perf.budgetMs),
+                        color = SemoPalette.TextPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                if (perf.firstDrawMs > 0f) {
+                    Text(
+                        appString(R.string.diag_frames_first).format(Locale.US, perf.firstDrawMs),
+                        color = SemoPalette.TextPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+            Divider()
+            ActionRow(appString(R.string.diag_frames_reset)) {
+                FramePerf.reset()
+                perf = FramePerf.snapshot()
             }
         }
 

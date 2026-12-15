@@ -152,6 +152,14 @@
     <string name="diag_all">All</string>
     <string name="diag_issues">Issues only</string>
     <string name="diag_clear_crash">Clear recorded crashes</string>
+    <string name="diag_frames_title">Keyboard frame timing</string>
+    <string name="diag_frames_empty">No frames recorded yet. Open the keyboard in any app, type for a while, then come back here.</string>
+    <string name="diag_frames_stats">%1$d frames · avg %2$.1f ms · p95 %3$.1f ms</string>
+    <string name="diag_frames_slow">%1$d slow of %2$d (budget %3$.1f ms)</string>
+    <string name="diag_frames_first">First frame after opening: %1$.1f ms</string>
+    <string name="diag_frames_reset">Reset frame timing</string>
+    <string name="diag_tier_low">Device class: low-end (%1$.1f GB RAM), effects reduced by default</string>
+    <string name="diag_tier_std">Device class: standard (%1$.1f GB RAM)</string>
     <string name="diag_hint">Everything runs on this device and nothing is sent anywhere. Copy the log and paste it to get the errors fixed.</string>
     <string name="smart_punct_title">Smart punctuation</string>
     <string name="smart_punct_hint">Curly quotes, -- becomes an em dash, ... becomes an ellipsis, like iPhone</string>

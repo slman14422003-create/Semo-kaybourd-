@@ -464,7 +464,7 @@ class SemoKeyboardService :
         BlurSupport.attach(this)
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
 
-        clickPlayer = KeyClickPlayer(applicationContext)
+        feedbackHandler.post { runCatching { clickPlayer = KeyClickPlayer(applicationContext) } }
         startCacheCycle()
         prewarmAssets()
         val settingsRepository = SettingsRepository(applicationContext)
@@ -983,6 +983,7 @@ class SemoKeyboardService :
         super.onWindowShown()
         if (::viewModel.isInitialized) viewModel.onWindowShown()
         window?.window?.decorView?.post { reapplyBlur() }
+        com.semo.keyboard.util.FramePerf.attach(window?.window)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         KeyboardStatusHelper.setImeVisible(this, true)
         if (::viewModel.isInitialized) viewModel.setNavSetting(detectNavButtons())
@@ -1005,6 +1006,7 @@ class SemoKeyboardService :
             viewModel.flushLearning()
         }
         mainHandler.removeCallbacks(pollTask)
+        com.semo.keyboard.util.FramePerf.detach()
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         KeyboardStatusHelper.setImeVisible(this, false)
     }
@@ -1032,6 +1034,7 @@ class SemoKeyboardService :
     }
 
     override fun onDestroy() {
+        com.semo.keyboard.util.FramePerf.detach()
         BlurSupport.detach()
         runCatching {
             (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)

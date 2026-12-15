@@ -149,6 +149,7 @@ class SettingsRepository(context: Context) {
 
     private val appCtx = context.applicationContext
     private val store = context.applicationContext.semoSettingsStore()
+    private val lowEnd: Boolean by lazy { com.semo.keyboard.util.DeviceTier.isLowEnd(appCtx) }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -288,7 +289,7 @@ class SettingsRepository(context: Context) {
                 blurRadius = (p[Keys.BLUR_RADIUS] ?: 40).coerceIn(0, 150),
                 blurTint = (p[Keys.BLUR_TINT] ?: 0.55f).coerceIn(0f, 1f),
                 blurTintMode = p[Keys.BLUR_TINT_MODE].toEnumOr(BlurTintMode.AUTO),
-                blurKeys = p[Keys.BLUR_KEYS] ?: true,
+                blurKeys = p[Keys.BLUR_KEYS] ?: !lowEnd,
                 blurBorder = (p[Keys.BLUR_BORDER] ?: 0.5f).coerceIn(0f, 1f),
                 blurSheen = (p[Keys.BLUR_SHEEN] ?: 0.3f).coerceIn(0f, 1f),
                 blurFallbackSolid = p[Keys.BLUR_FALLBACK] ?: true,
@@ -330,7 +331,7 @@ class SettingsRepository(context: Context) {
                 keyboardScale = (p[Keys.KEYBOARD_SCALE] ?: 1f).coerceIn(0.8f, 1.3f),
                 glassOpacity = (p[Keys.GLASS_OPACITY] ?: 1f).coerceIn(0.35f, 1f),
                 panelOpacity = (p[Keys.PANEL_OPACITY] ?: 1f).coerceIn(0f, 1f),
-                animationSpeed = p[Keys.ANIMATION_SPEED].toEnumOr(AnimationSpeed.NORMAL),
+                animationSpeed = p[Keys.ANIMATION_SPEED].toEnumOr(if (lowEnd) AnimationSpeed.FAST else AnimationSpeed.NORMAL),
                 translateTarget = p[Keys.TRANSLATE_TARGET] ?: TranslateLanguages.defaultTarget(),
                 translateRecents = p[Keys.TRANSLATE_RECENTS]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
                 hideAppIcon = p[Keys.HIDE_APP_ICON] ?: false

@@ -152,6 +152,14 @@
     <string name="diag_all">الكل</string>
     <string name="diag_issues">المشاكل فقط</string>
     <string name="diag_clear_crash">مسح سجل الانهيارات</string>
+    <string name="diag_frames_title">زمن إطار الكيبورد</string>
+    <string name="diag_frames_empty">لا توجد إطارات مسجلة بعد. افتح الكيبورد في أي تطبيق واكتب قليلًا ثم ارجع هنا.</string>
+    <string name="diag_frames_stats">%1$d إطار · المتوسط %2$.1f ms · p95 %3$.1f ms</string>
+    <string name="diag_frames_slow">%1$d بطيء من %2$d (الحد %3$.1f ms)</string>
+    <string name="diag_frames_first">أول إطار بعد الفتح: %1$.1f ms</string>
+    <string name="diag_frames_reset">تصفير قياس الإطارات</string>
+    <string name="diag_tier_low">فئة الجهاز: ضعيف (%1$.1f GB رام)، والمؤثرات مخففة افتراضيًا</string>
+    <string name="diag_tier_std">فئة الجهاز: عادي (%1$.1f GB رام)</string>
     <string name="diag_hint">كل شيء يعمل على جهازك ولا يُرسل أي شيء. انسخ السجل والصقه لإصلاح الأخطاء.</string>
     <string name="smart_punct_title">علامات الترقيم الذكية</string>
     <string name="smart_punct_hint">علامات اقتباس منحنية، وكتابة -- تتحول لشرطة طويلة، وكتابة ... تتحول لنقاط الحذف، مثل الآيفون</string>

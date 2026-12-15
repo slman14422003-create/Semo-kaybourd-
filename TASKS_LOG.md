@@ -1,5 +1,10 @@
 # سجل المهام
 
+## Task: Performance pass 2 (v3.32.0, versionCode 87)
+- Shared key preview balloon (one node, layout-phase positioning, cached outlines), single graphicsLayer for rows with spring instead of tween, showSlide 420ms to 250ms, strip AnimatedContent without SizeTransform, low-end defaults (blurKeys off, animation FAST) via util/DeviceTier.kt, cached key glass brushes, frame timing (util/FramePerf.kt) in the Diagnostics page, KeyClickPlayer created off the main thread.
+- Not done: single touch handler for the key grid (too risky without a build and a device), removal of key(state.page) (colour cross-fade and stale popup state risk). Details and manual test list in SKILL.md.
+- Not yet verified by a Gradle build; check CI output first if something fails.
+
 ## مهمة: ثيم iOS 27 + تنظيف + خصوصية (v3.31.0، versionCode 84)
 - ثيم جديد KeyboardTheme.IOS27 (فاتح وداكن) بأرقام مفاتيح أكثر استدارة (keyMetrics يأخذ theme)، وشريط الأدوات العلوي بشكل حبّة لهذا الثيم فقط. لم يتغير موضع زر اللغة ولا الصوت ولا أي صف سفلي.
 - موافقة الترجمة: أول استعمال يعرض رسالة «الترجمة ترسل نصك إلى جوجل» ولا يُرسل شيء قبل الضغط للسماح (translate_consent بالإعدادات، TranslateUi.needsConsent).
@@ -521,3 +526,11 @@
 - Diagnostics: Memory reports process PSS and native heap; new Learned data probe (entries and size per list, warns above the caps); resource probes warn when reflection finds nothing; proguard keeps R$string, R$drawable, R$mipmap and R$raw fields so those probes work in release builds.
 - Tests: SuggestionIndexTest and ForgettingCurveTest added (ForgettingCurve is now internal). Logic files and tests were compiled and run on a plain JVM (9 tests pass). The Android-dependent changes were not built here.
 - Not changed: launcher icon default (hidden) and the READ_MEDIA_IMAGES screenshot permission, both product decisions; no English frequency list is bundled because none was available offline, so English quality depends on the automatic download.
+
+## Performance pass 1: first open and word-end stalls (v3.31.2, versionCode 86)
+- Device under test: Samsung A16 4G, 4 GB RAM. Reported: slow first open, jank when switching panels, late key feedback, lag in fast typing. Direction chosen by the owner: smoother animation while keeping the current look (not a strict iPhone clone).
+- Word-end reads (ViewModel Character, Space, Enter): bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true). WORD_END_READ_MS is now 120ms (was 220ms) and the read is skipped while a previous read is still stuck (readHandler is a single thread, so queued reads used to block the main thread for the full timeout on every Space). Trade-off: autocorrect and learning at word end are skipped only while the host app is already slow to answer.
+- First open: KeyboardUiState gained ready (false by default, true only when built from real settings). KeyboardScreen renders a 1dp spacer until ready, with a 450ms fallback, so the first composition no longer uses default settings and then recomposes with the real ones.
+- Baseline profile: tools/baseline and the manual Baseline profile workflow already exist. Run it with open_pr = true and merge the generated app/src/main/baseline-prof.txt, then compare first-open time before and after.
+- Not done yet (planned next, needs a device measurement first): one pointer handler for the whole key grid instead of one pointerInput per key, one shared key preview balloon instead of one per key (shadow plus Path.combine plus Text layout on every press), cheaper row entrance animation when switching pages (one graphicsLayer instead of one per row, springs instead of tweens), automatic low-end mode that turns off blur and glass, frame-time readout in the diagnostics page.
+- Static review only, no Gradle build or device run available here.

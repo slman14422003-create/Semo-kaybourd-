@@ -495,7 +495,8 @@ class KeyboardViewModel(
                 glassOpacity = s.glassOpacity,
                 panelOpacity = s.panelOpacity,
                 animationSpeed = s.animationSpeed,
-                navButtons = t.navButtons
+                navButtons = t.navButtons,
+                ready = true
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, KeyboardUiState())
 
@@ -629,7 +630,7 @@ class KeyboardViewModel(
 
                 if (!ch.isLetter() && !ch.isDigit() && ch != '\'' && ch != '’' && ch !in NON_WORD_END_SYMBOLS) {
 
-                    val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, false)
+                    val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true)
                     if (before != null) {
                         val punctFix = if (state.correctOnPunctuation && ch in AUTOCORRECT_TRIGGERS) applyAutoCorrect(before) else null
                         if (punctFix != null) {
@@ -657,7 +658,7 @@ class KeyboardViewModel(
                 refreshSuggestions()
             }
             KeyAction.Space -> {
-                val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, false)
+                val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true)
                 if (before == null) {
                     handleSpace(state.language, state.doubleSpacePeriod, "")
                 } else {
@@ -686,7 +687,7 @@ class KeyboardViewModel(
                 refreshSuggestions()
             }
             KeyAction.Enter -> {
-                val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, false)
+                val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true)
                 if (before != null) {
                     val corrected = applyAutoCorrect(before)
                     val finalWord = corrected?.fixed ?: SuggestionEngine.currentWord(before)
@@ -2251,8 +2252,7 @@ class KeyboardViewModel(
         const val CLIP_SEARCH_MAX = 30
         const val CLIP_QUERY_MAX = 40
         const val HOT_READ_MS = 80L
-        /** reading the text before the cursor at the end of a word decides autocorrect, so it waits longer and is never skipped */
-        const val WORD_END_READ_MS = 220L
+        const val WORD_END_READ_MS = 120L
         const val EDIT_READ_MS = 120L
         const val SUGGEST_READ_MS = 400L
         const val FRESH_CLIP_MS = 180_000L

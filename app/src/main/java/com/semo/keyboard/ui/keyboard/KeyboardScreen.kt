@@ -12,6 +12,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -62,6 +63,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +111,10 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -160,6 +166,7 @@ import com.semo.keyboard.util.BlurSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -178,7 +185,7 @@ internal fun Modifier.iosEnter(key: Any, skip: Boolean): Modifier {
         Animatable(if (changed && animScale > 0.001f) 0f else 1f)
     }
     LaunchedEffect(key) {
-        if (progress.value < 1f) progress.animateTo(1f, scaledTween(animScale, 360, easing = IosPush))
+        if (progress.value < 1f) progress.animateTo(1f, scaledSpring(animScale, stiffness = 650f))
     }
     return if (skip) this else this.graphicsLayer {
         val p = progress.value
@@ -223,6 +230,15 @@ fun KeyboardScreen(
     val state by viewModel.uiState.collectAsState()
     val overlayMode by viewModel.overlayMode.collectAsState()
     val alternatesOpen by viewModel.alternatesOpen.collectAsState()
+    var settingsWaitExpired by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(450)
+        settingsWaitExpired = true
+    }
+    if (!state.ready && !settingsWaitExpired) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp))
+        return
+    }
     val isDark = when (state.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -363,7 +379,7 @@ fun KeyboardScreen(
     val showSlide = remember(showTick, animScale) { Animatable(if (animScale > 0.001f) 0f else 1f) }
     LaunchedEffect(showSlide) {
         if (animScale > 0.001f) {
-            showSlide.animateTo(1f, scaledTween(animScale, 420, easing = IosPush))
+            showSlide.animateTo(1f, scaledTween(animScale, 250, easing = IosPush))
         }
     }
     val pageAlpha = remember { Animatable(1f) }
@@ -393,23 +409,18 @@ fun KeyboardScreen(
     }
 
     val pageHolder = remember { arrayOf(state.page) }
-    val rowProgress = remember(state.page) {
+    val rowsProgress = remember(state.page) {
         val changed = pageHolder[0] != state.page
         pageHolder[0] = state.page
-        Array(8) { Animatable(if (changed && animScale > 0.001f) 0f else 1f) }
+        Animatable(if (changed && animScale > 0.001f) 0f else 1f)
     }
     LaunchedEffect(state.page) {
-        if (rowProgress.any { it.value < 1f }) {
-            coroutineScope {
-                rowProgress.forEachIndexed { i, a ->
-                    launch {
-                        delay((i * 14 * animScale).toLong())
-                        a.animateTo(1f, scaledTween(animScale, 280, easing = IosPush))
-                    }
-                }
-            }
+        if (rowsProgress.value < 1f) {
+            rowsProgress.animateTo(1f, scaledSpring(animScale, stiffness = 900f))
         }
     }
+    val previewHost = remember { KeyPreviewHost() }
+    val previewContainer = remember { KeyCoordsHolder() }
 
     val tuning = remember(state.holdDelay, state.backspaceSpeed, state.spaceBarAction) {
         TouchTuning(state.holdDelay.millis, state.backspaceSpeed, state.spaceBarAction)
@@ -462,12 +473,13 @@ fun KeyboardScreen(
                     if (state.page != KeyboardPage.CLIPBOARD && state.page != KeyboardPage.CALC) {
                         AnimatedContent(
                             targetState = overlayMode,
+                            modifier = Modifier.clipToBounds(),
                             transitionSpec = {
                                 (fadeIn(scaledTween(animScale, 220, delayMillis = 40, easing = IosEaseOut)) +
                                     androidx.compose.animation.slideInVertically(scaledTween(animScale, 300, easing = IosPush)) { it / 3 }) togetherWith
                                     (fadeOut(scaledTween(animScale, 100)) +
                                         androidx.compose.animation.slideOutVertically(scaledTween(animScale, 220, easing = IosPush)) { -it / 3 }) using
-                                    SizeTransform(clip = true) { _, _ -> snap() }
+                                    null
                             },
                             label = "strip"
                         ) { mode ->
@@ -512,17 +524,17 @@ fun KeyboardScreen(
                                 .swipeTyping(swipeEnabled, rows, rowHeights, trail, state.holdDelay.millis, contentMaxDp) { path ->
                                     viewModel.onSwipeWord(path)
                                 }
+                                .onPlaced { previewContainer.coords = it }
                         ) {
                             androidx.compose.runtime.key(state.page) {
-                            Column {
+                            Column(
+                                modifier = Modifier.graphicsLayer {
+                                    val p = rowsProgress.value
+                                    alpha = 0.25f + 0.75f * p
+                                    translationY = (1f - p) * 14.dp.toPx()
+                                }
+                            ) {
                                 rows.forEachIndexed { index, row ->
-                                    Box(
-                                        modifier = Modifier.graphicsLayer {
-                                            val p = rowProgress[minOf(index, 7)].value
-                                            alpha = 0.25f + 0.75f * p
-                                            translationY = (1f - p) * 14.dp.toPx()
-                                        }
-                                    ) {
                                     Box(
                                         modifier = Modifier.fillMaxWidth(),
                                         contentAlignment = Alignment.TopCenter
@@ -541,6 +553,7 @@ fun KeyboardScreen(
                                                 isTopRow = index == 0,
                                                 plainCenterFromBottom = globeCenter,
                                                 viewModel = viewModel,
+                                                previewHost = previewHost,
                                                 onTrackpad = { active ->
                                                     trackpad = active
                                                     if (active) viewModel.onTrackpadStart()
@@ -548,11 +561,11 @@ fun KeyboardScreen(
                                             )
                                         }
                                     }
-                                    }
                                 }
                             }
                             }
                             SwipeTrail(trail, colors.keyAccent)
+                            SharedKeyPreview(previewHost, previewContainer, colors, metrics, state.keyPreview && !trackpad)
                         }
                     }
                     }
@@ -1349,6 +1362,7 @@ private fun KeyRow(
     isTopRow: Boolean,
     plainCenterFromBottom: Dp,
     viewModel: KeyboardViewModel,
+    previewHost: KeyPreviewHost,
     onTrackpad: (Boolean) -> Unit
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -1369,6 +1383,7 @@ private fun KeyRow(
                 onAlternateChosen = viewModel::onAlternateChosen,
                 onAlternatesDismissed = viewModel::dismissAlternates,
                 onCursor = viewModel::onCursorMove,
+                previewHost = previewHost,
                 onTrackpad = onTrackpad
             )
         }
@@ -1392,6 +1407,7 @@ private fun RowScope.KeyButton(
     onAlternateChosen: (String) -> Unit,
     onAlternatesDismissed: () -> Unit,
     onCursor: (Int, Int) -> Unit,
+    previewHost: KeyPreviewHost,
     onTrackpad: (Boolean) -> Unit
 ) {
     if (def.isSpacer) {
@@ -1409,6 +1425,10 @@ private fun RowScope.KeyButton(
     val currentOnCursor by rememberUpdatedState(onCursor)
     val currentOnTrackpad by rememberUpdatedState(onTrackpad)
     val hasAlternates = def.longPressChars.isNotEmpty()
+    val coordsHolder = remember { KeyCoordsHolder() }
+    val previewToken = remember { Any() }
+    val currentShowPreview by rememberUpdatedState(showPreview)
+    val currentIsTop by rememberUpdatedState(isTopRow)
     var keyBoxWidthPx by remember { mutableStateOf(0) }
     var keyLeftInWindowPx by remember { mutableStateOf(0f) }
     val hostView = androidx.compose.ui.platform.LocalView.current
@@ -1513,12 +1533,20 @@ private fun RowScope.KeyButton(
                     },
                     onPressedChange = {
                         pressed = it
-                        if (it) currentOnDown(def.action)
+                        if (it) {
+                            currentOnDown(def.action)
+                            if (isLetterKey && currentShowPreview) {
+                                previewHost.press(previewToken, def.label, currentIsTop, coordsHolder)
+                            }
+                        } else if (isLetterKey) {
+                            previewHost.release(previewToken)
+                        }
                     },
                     onTap = { currentOnTap(def.action) },
                     onLongPressStart = {
                         currentOnLong(def)
                         popupOpen = true
+                        previewHost.cancel()
                     },
                     onIndexChange = { popupIndex = it },
                     onCommit = { i ->
@@ -1544,7 +1572,14 @@ private fun RowScope.KeyButton(
 
                 onPressedChange = {
                     pressed = it
-                    if (it) currentOnDown(def.action)
+                    if (it) {
+                        currentOnDown(def.action)
+                        if (isLetterKey && currentShowPreview) {
+                            previewHost.press(previewToken, def.label, currentIsTop, coordsHolder)
+                        }
+                    } else if (isLetterKey) {
+                        previewHost.release(previewToken)
+                    }
                 },
                 onTap = { currentOnTap(def.action) },
                 onLongPress = longPress
@@ -1588,6 +1623,7 @@ private fun RowScope.KeyButton(
                         )
                     } else Modifier
                 )
+                .then(if (isLetterKey) Modifier.onPlaced { coordsHolder.coords = it } else Modifier)
                 .drawBehind {
                     if (!def.plain) {
                         drawRoundRect(
@@ -1607,65 +1643,6 @@ private fun RowScope.KeyButton(
                     CircleKeyVisual(def, colors, pressed)
                 } else {
                     KeyContent(def, textColor, iconSize = 23.dp)
-                }
-            }
-        }
-
-        val balloonDensity = LocalDensity.current
-        val balloonShape = remember(balloonDensity, metrics) {
-            BalloonShape(
-                insetPx = with(balloonDensity) { 10.dp.toPx() },
-                keyHeightPx = with(balloonDensity) { metrics.keyHeight.toPx() },
-                headRadiusPx = with(balloonDensity) { 11.dp.toPx() },
-                keyRadiusPx = with(balloonDensity) { metrics.keyRadius.toPx() }
-            )
-        }
-
-        var previewVisible by remember { mutableStateOf(false) }
-        LaunchedEffect(pressed) {
-            if (pressed) previewVisible = true
-            else {
-                delay(90)
-                previewVisible = false
-            }
-        }
-        if (showPreview && previewVisible && isLetterKey && !hideLabels && !popupOpen) {
-            val pop = remember { Animatable(0.92f) }
-            val previewScale = LocalAnimScale.current
-            LaunchedEffect(Unit) { pop.animateTo(1f, scaledSpring(previewScale, dampingRatio = 0.9f, stiffness = 1100f)) }
-            val previewAlpha by animateFloatAsState(if (pressed) 1f else 0f, scaledTween(previewScale, 90, easing = IosEaseOut), label = "previewAlpha")
-            val headHeight = if (isTopRow) 40.dp else 56.dp
-            val inset = 10.dp
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .layout { measurable, constraints ->
-                        val insetPx = inset.roundToPx()
-                        val headPx = headHeight.roundToPx()
-                        val keyW = constraints.maxWidth
-                        val w = keyW + insetPx * 2
-                        val h = headPx + metrics.keyHeight.roundToPx()
-                        val placeable = measurable.measure(Constraints.fixed(w, h))
-                        layout(keyW, metrics.keyHeight.roundToPx()) {
-                            placeable.place(-insetPx, -headPx)
-                        }
-                    }
-                    .graphicsLayer {
-                        scaleX = pop.value
-                        scaleY = pop.value
-                        alpha = previewAlpha
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    }
-                    .shadow(3.dp, balloonShape)
-                    .background(colors.bubble, balloonShape)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(headHeight),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = def.label, color = colors.text, fontSize = 34.sp, maxLines = 1)
                 }
             }
         }
@@ -1718,21 +1695,135 @@ private fun RowScope.KeyButton(
     }
 }
 
+internal class KeyCoordsHolder {
+    var coords: LayoutCoordinates? = null
+}
+
+@Stable
+internal class KeyPreviewHost {
+    var label by mutableStateOf("")
+    var isTop by mutableStateOf(false)
+    var seq by mutableStateOf(0)
+    var down by mutableStateOf(false)
+    var visible by mutableStateOf(false)
+    var holder: KeyCoordsHolder? = null
+    private var owner: Any? = null
+
+    fun press(token: Any, text: String, top: Boolean, source: KeyCoordsHolder) {
+        owner = token
+        holder = source
+        label = text
+        isTop = top
+        down = true
+        visible = true
+        seq++
+    }
+
+    fun release(token: Any) {
+        if (owner === token) down = false
+    }
+
+    fun cancel() {
+        owner = null
+        down = false
+        visible = false
+    }
+}
+
+@Composable
+private fun PreviewLabel(host: KeyPreviewHost, color: Color) {
+    val headHeight = if (host.isTop) 40.dp else 56.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(headHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = host.label, color = color, fontSize = 34.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BoxScope.SharedKeyPreview(
+    host: KeyPreviewHost,
+    container: KeyCoordsHolder,
+    colors: SemoKeyboardColors,
+    metrics: KeyMetrics,
+    enabled: Boolean
+) {
+    val density = LocalDensity.current
+    val animScale = LocalAnimScale.current
+    val shape = remember(density, metrics) {
+        BalloonShape(
+            insetPx = with(density) { 10.dp.toPx() },
+            keyHeightPx = with(density) { metrics.keyHeight.toPx() },
+            headRadiusPx = with(density) { 11.dp.toPx() },
+            keyRadiusPx = with(density) { metrics.keyRadius.toPx() }
+        )
+    }
+    val fade = remember { Animatable(0f) }
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(host, animScale) {
+        snapshotFlow { host.seq * 2 + (if (host.down) 1 else 0) }.collectLatest {
+            if (host.down) {
+                fade.snapTo(1f)
+                pop.snapTo(0.92f)
+                pop.animateTo(1f, scaledSpring(animScale, dampingRatio = 0.9f, stiffness = 1100f))
+            } else {
+                fade.animateTo(0f, scaledTween(animScale, 90, easing = IosEaseOut))
+                if (!host.down) host.visible = false
+            }
+        }
+    }
+    val insetDp = 10.dp
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .layout { measurable, _ ->
+                val tick = host.seq
+                val keyCoords = host.holder?.coords
+                val rootCoords = container.coords
+                if (tick < 0 || keyCoords == null || rootCoords == null || !keyCoords.isAttached || !rootCoords.isAttached) {
+                    layout(0, 0) {}
+                } else {
+                    val insetPx = insetDp.roundToPx()
+                    val headPx = (if (host.isTop) 40.dp else 56.dp).roundToPx()
+                    val w = keyCoords.size.width + insetPx * 2
+                    val h = headPx + metrics.keyHeight.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(w, h))
+                    layout(0, 0) {
+                        val pos = rootCoords.localPositionOf(keyCoords, Offset.Zero)
+                        placeable.place(pos.x.roundToInt() - insetPx, pos.y.roundToInt() - headPx)
+                    }
+                }
+            }
+            .graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+                alpha = if (enabled && host.visible) fade.value else 0f
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .shadow(3.dp, shape)
+            .background(colors.bubble, shape)
+    ) {
+        PreviewLabel(host, colors.text)
+    }
+}
+
 private class BalloonShape(
     private val insetPx: Float,
     private val keyHeightPx: Float,
     private val headRadiusPx: Float,
     private val keyRadiusPx: Float
 ) : Shape {
-    private var cachedSize: Size = Size.Zero
-    private var cachedOutline: Outline? = null
+    private val outlines = HashMap<Size, Outline>()
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val cached = cachedOutline
-        if (cached != null && cachedSize == size) return cached
+        val cached = outlines[size]
+        if (cached != null) return cached
+        if (outlines.size >= 12) outlines.clear()
         val outline = build(size)
-        cachedSize = size
-        cachedOutline = outline
+        outlines[size] = outline
         return outline
     }
 

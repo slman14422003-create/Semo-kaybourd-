@@ -27,7 +27,37 @@ data class FrostSpec(
     val edgeWidth: Float = 1f,
     val image: ImageBitmap? = null,
     val imageDim: Float = 0f
-)
+) {
+    private var sheenBrushCache: Brush? = null
+    private var sheenBrushHeight: Float = -1f
+    private var borderBrushCache: Brush? = null
+
+    internal fun keySheenBrush(height: Float): Brush {
+        val cached = sheenBrushCache
+        if (cached != null && sheenBrushHeight == height) return cached
+        val brush = Brush.verticalGradient(
+            colors = listOf(highlight.copy(alpha = 0.3f * sheen), Color.Transparent),
+            startY = 0f,
+            endY = height * 0.8f
+        )
+        sheenBrushCache = brush
+        sheenBrushHeight = height
+        return brush
+    }
+
+    internal fun keyBorderBrush(): Brush {
+        val cached = borderBrushCache
+        if (cached != null) return cached
+        val brush = Brush.verticalGradient(
+            colors = listOf(
+                highlight.copy(alpha = 0.7f * border),
+                highlight.copy(alpha = 0.1f * border)
+            )
+        )
+        borderBrushCache = brush
+        return brush
+    }
+}
 
 val LocalFrost = staticCompositionLocalOf { FrostSpec() }
 
@@ -103,23 +133,14 @@ fun DrawScope.drawFrostKey(spec: FrostSpec, radiusPx: Float) {
     val corner = CornerRadius(radiusPx)
     if (spec.sheen > 0f) {
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(spec.highlight.copy(alpha = 0.3f * spec.sheen), Color.Transparent),
-                startY = 0f,
-                endY = size.height * 0.8f
-            ),
+            brush = spec.keySheenBrush(size.height),
             cornerRadius = corner
         )
     }
     if (spec.border > 0f) {
         val stroke = spec.edgeWidth * density
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    spec.highlight.copy(alpha = 0.7f * spec.border),
-                    spec.highlight.copy(alpha = 0.1f * spec.border)
-                )
-            ),
+            brush = spec.keyBorderBrush(),
             topLeft = Offset(stroke / 2f, stroke / 2f),
             size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
             cornerRadius = corner,
