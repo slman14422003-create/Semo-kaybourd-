@@ -24,7 +24,8 @@ data class FrostSpec(
     val highlight: Color = Color.White,
     val edgeWidth: Float = 1f,
     val image: ImageBitmap? = null,
-    val imageDim: Float = 0f
+    val imageDim: Float = 0f,
+    val liquid: Boolean = false
 ) {
     private var sheenBrushCache: Brush? = null
     private var sheenBrushHeight: Float = -1f

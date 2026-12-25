@@ -208,6 +208,7 @@ fun semoColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme = Keybo
         KeyboardTheme.GRAPHITE -> if (dark) ThemeGraphiteDark else ThemeGraphiteLight
         KeyboardTheme.MINT -> if (dark) ThemeMintDark else ThemeMintLight
         KeyboardTheme.GLASS -> if (dark) ThemeGlassDark else ThemeGlassLight
+        KeyboardTheme.LIQUID -> if (dark) LiquidGlassDarkColors else LiquidGlassLightColors
     }
 }
 
@@ -245,7 +246,7 @@ fun keyMetrics(
 
     val rowSpacing = ((keyWidth * 0.41f).coerceIn(10f, 16f) * spacing.vertical * (0.6f + 0.4f * sc)).coerceIn(6f, 21f)
     val keySpacing = ((pitch * 0.18f).coerceIn(5f, 9f) * spacing.horizontal).coerceIn(3.5f, 12f)
-    val radius = if (theme == KeyboardTheme.IOS27) (keyWidth * 0.3f).coerceIn(8f, 13f) else (keyWidth * 0.2f).coerceIn(5.5f, 9f)
+    val radius = if (theme == KeyboardTheme.IOS27 || theme == KeyboardTheme.LIQUID) (keyWidth * 0.3f).coerceIn(8f, 13f) else (keyWidth * 0.2f).coerceIn(5.5f, 9f)
     return KeyMetrics(height.dp, keySpacing.dp, rowSpacing.dp, 3.dp, radius.dp, 54.dp, (46f * (0.85f + 0.15f * sc)).dp)
 }
 

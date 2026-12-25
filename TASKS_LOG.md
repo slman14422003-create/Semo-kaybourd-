@@ -1,5 +1,13 @@
 # سجل المهام
 
+## Task: New theme "Liquid Glass" (KeyboardTheme.LIQUID)
+- Added only; no existing theme, setting or default changed. Not built, not run on a device (no Gradle in the sandbox): build in CI first. Target device for the first test: Samsung, Android 17.
+- New file ui/theme/LiquidGlass.kt holds everything: colours (translucent keys), KeyboardUiState.withLiquidGlass(systemBlur), drawLiquidKey (sheen, inner shade, specular rim, press glow), Modifier.liquidPress (swell 1.05x spring).
+- Hooks in older files: KeyboardTheme.LIQUID (end of the enum), SemoTheme.kt (colour branch, key radius like IOS27), ThemePicker.kt (name), strings theme_liquid (en, ar), FrostSpec.liquid (trailing default param), KeyboardScreen.kt (state override at the top, FrostSpec flag, key draw hooks).
+- How it works: the override is applied to the UI state only inside KeyboardScreen, so stored settings and the blur pages are untouched. With the theme selected the system cross-window blur is on (30 dp, via the existing onBlur -> applyBlur path), panel opacity 0.30; when BlurSupport.enabled is false (Android < 12, battery saver, blur disabled) panel opacity is 0.92 so keys stay readable.
+- Limit: an IME window cannot read another app's pixels, so there is no real refraction of the app below; only the system blur is real. RenderNode.setBackdropRenderEffect (Android 17) only sees earlier pixels of the same window, so it could only give a lens on the keyboard's own layers; not done, needs a device test first.
+- Test: pick Settings > Theme > Liquid Glass; open a chat, a browser and a dark app; check blur behind the panel, key readability in light and dark, press swell, scroll/typing smoothness (frame readout in Diagnostics). Turn on battery saver to check the solid fallback.
+
 ## Task: Startup stall fix (v3.32.1, versionCode 88)
 - Reported: keyboard takes very long to appear on cold start (blank area under the field) and sometimes hangs. Not built, not run on a device; static review only. Check CI first.
 - Suspected cause: everything heavy started at once in onCreate (dictionaries up to 250k words, n-gram model parse with millions of temporary objects, 21 MB ONNX session with ALL_OPT, emoji glyph probing twice) on a 4 GB phone, so heap pressure and GC pauses froze the UI thread.

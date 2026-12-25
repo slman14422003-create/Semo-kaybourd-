@@ -108,7 +108,7 @@ enum class BlurSource { WINDOW, IMAGE }
 
 enum class BlurHighlight { WHITE, ACCENT, AUTO }
 
-enum class KeyboardTheme { IOS, IOS27, MIDNIGHT, OCEAN, FOREST, ROSE, SUNSET, LAVENDER, GRAPHITE, MINT, GLASS }
+enum class KeyboardTheme { IOS, IOS27, MIDNIGHT, OCEAN, FOREST, ROSE, SUNSET, LAVENDER, GRAPHITE, MINT, GLASS, LIQUID }
 
 enum class KeyboardSize { SMALL, MEDIUM, LARGE }
 

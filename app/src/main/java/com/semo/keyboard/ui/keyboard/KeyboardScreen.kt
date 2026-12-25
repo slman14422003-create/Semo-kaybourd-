@@ -155,6 +155,9 @@ import com.semo.keyboard.ui.theme.semoColors
 import com.semo.keyboard.ui.theme.FrostSpec
 import com.semo.keyboard.ui.theme.LocalFrost
 import com.semo.keyboard.ui.theme.drawFrostKey
+import com.semo.keyboard.ui.theme.drawLiquidKey
+import com.semo.keyboard.ui.theme.liquidPress
+import com.semo.keyboard.ui.theme.withLiquidGlass
 import com.semo.keyboard.ui.theme.frostPanel
 import com.semo.keyboard.ui.theme.withOpacity
 import kotlinx.coroutines.Dispatchers
@@ -221,7 +224,9 @@ fun KeyboardScreen(
     onChrome: (Int, Boolean) -> Unit = { _, _ -> },
     onBlur: (Int) -> Unit = {}
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val rawState by viewModel.uiState.collectAsState()
+    val systemBlur = com.semo.keyboard.util.BlurSupport.enabled
+    val state = remember(rawState, systemBlur) { rawState.withLiquidGlass(systemBlur) }
     val overlayMode by viewModel.overlayMode.collectAsState()
     val alternatesOpen by viewModel.alternatesOpen.collectAsState()
     var settingsWaitExpired by remember { mutableStateOf(false) }
@@ -262,11 +267,12 @@ fun KeyboardScreen(
     }
     val frost = remember(
         glassActive, state.blurKeys, state.blurBorder, state.blurSheen, highlightColor,
-        state.blurEdgeWidth, frostImage, state.blurImageDim
+        state.blurEdgeWidth, frostImage, state.blurImageDim, state.keyboardTheme
     ) {
         FrostSpec(
             glassActive, state.blurKeys, state.blurBorder, state.blurSheen, highlightColor,
-            state.blurEdgeWidth, if (imageReady) frostImage else null, state.blurImageDim
+            state.blurEdgeWidth, if (imageReady) frostImage else null, state.blurImageDim,
+            state.keyboardTheme == com.semo.keyboard.domain.model.KeyboardTheme.LIQUID
         )
     }
     val currentOnBlur by rememberUpdatedState(onBlur)
@@ -1616,6 +1622,7 @@ private fun RowScope.KeyButton(
                     } else Modifier
                 )
                 .then(if (isLetterKey) Modifier.onPlaced { coordsHolder.coords = it } else Modifier)
+                .then(if (frostSpec.liquid && !def.plain) Modifier.liquidPress(pressed) else Modifier)
                 .drawBehind {
                     if (!def.plain) {
                         drawRoundRect(
@@ -1626,7 +1633,10 @@ private fun RowScope.KeyButton(
                         )
                     }
                     drawOutline(bgShape.createOutline(size, layoutDirection, this), animBg.value)
-                    if (!def.plain) drawFrostKey(frostSpec, metrics.keyRadius.toPx())
+                    if (!def.plain) {
+                        drawFrostKey(frostSpec, metrics.keyRadius.toPx())
+                        if (frostSpec.liquid && frostSpec.active) drawLiquidKey(metrics.keyRadius.toPx(), colors.text.red > 0.5f, pressed)
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
