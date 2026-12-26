@@ -1,5 +1,12 @@
 # سجل المهام
 
+## Task: iOS 27 Original closer to the reference + opening gap
+- Not compiled here; check CI first. Reference: the iOS 27 concept image (English) and the earlier Arabic photo.
+- Theme IOS27_ORIGINAL only (other themes unchanged): a plain Return is now a grey key with the return arrow (before: blue key with the word "return"); Send/Search/Go/Done/Next stay blue with text. Space bar has no centred name, only a small language mark (KeyDefinition.cornerLabel = language badge) at the bottom-right. One enabled language: bottom row [123][space][return] and the emoji key under the keys (left) with the mic (right); several languages: [123][emoji][space][return] and the globe under the keys, so one-tap language switching is kept.
+- KeyboardScreen: the layout memo key now includes keyboardTheme and enabledLanguages (before, changing the theme did not rebuild the rows until something else changed).
+- Opening gap: the IME window is transparent, so before Compose draws its first frame the app behind shows through. SemoKeyboardService now paints the last panel colour (SharedPreferences semo_chrome/panel, written in applyChrome) on the ComposeView at creation and removes it 250 ms after the first applyChrome. This hides the gap; it does not make composition faster. Real speed needs measurements (Diagnostics page, FramePerf).
+- Likely causes of a slow first open that are NOT code: installing the debug APK (CI publishes both; install SemoKeyboard-release-apk), the first minutes after any install (JIT, baseline profile not yet compiled), and data lost by the one-time uninstall (downloaded dictionaries and models must be downloaded again).
+
 ## Note: CI error "Unresolved reference AutoCorrect" (DiagEngines, SemoKeyboardService, KeyboardViewModel)
 - Not caused by the glass removal: domain/logic/AutoCorrect.kt (object AutoCorrect) is untouched and present in the project zip. The CI checkout lacked that object, most likely because the repo file was overwritten when AutoCorrectPage was added (similar names). Two different files: domain/logic/AutoCorrect.kt = engine (package com.semo.keyboard.domain.logic, object AutoCorrect); ui/settings/AutoCorrectPage.kt = settings screen (package com.semo.keyboard.ui.settings, fun AutoCorrectPage). Each must exist exactly once.
 

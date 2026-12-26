@@ -35,7 +35,9 @@ data class KeyDefinition(
     val plain: Boolean = false,
     val badge: String = "",
     val ringOnly: Boolean = false,
-    val special: Boolean = false
+    val special: Boolean = false,
+    /** Small label in the bottom-right corner of the space bar (iOS 27 Original); when set, the centred label is not drawn. */
+    val cornerLabel: String = ""
 ) {
     companion object {
         fun spacer(weight: Float) = KeyDefinition("", KeyAction.None, weight, isSpacer = true)

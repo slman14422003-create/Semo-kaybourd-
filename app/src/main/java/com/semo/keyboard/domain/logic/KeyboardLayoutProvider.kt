@@ -8,6 +8,7 @@ import com.semo.keyboard.domain.model.KeyAction
 import com.semo.keyboard.domain.model.KeyDefinition
 import com.semo.keyboard.domain.model.KeyboardLanguage
 import com.semo.keyboard.domain.model.KeyboardPage
+import com.semo.keyboard.domain.model.KeyboardTheme
 import com.semo.keyboard.domain.model.KeyboardUiState
 import com.semo.keyboard.domain.model.NumKeyTarget
 import com.semo.keyboard.domain.model.ShiftState
@@ -337,7 +338,10 @@ object KeyboardLayoutProvider {
             "\uD83C\uDFA4", KeyAction.Mic, weight = 2.8f,
             longPressAction = KeyAction.HideKeyboard, plain = true
         )
-        return listOf(globe, KeyDefinition.spacer(4.4f), mic)
+        val left = if (state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL && state.enabledLanguages.size <= 1)
+            KeyDefinition("😊", KeyAction.Emoji, weight = 2.8f, plain = true)
+        else globe
+        return listOf(left, KeyDefinition.spacer(4.4f), mic)
     }
 
     private fun numberRow(state: KeyboardUiState): List<List<KeyDefinition>> =
@@ -449,7 +453,7 @@ object KeyboardLayoutProvider {
             op("−", "-", alts = listOf("_", "–", "—")),
             op(")", alts = listOf("]", "}", ">")),
             digit(3), digit(4), digit(5),
-            enterKey(state.enterKind, state.language).copy(weight = 1f)
+            enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL).copy(weight = 1f)
         )
         val r3 = listOf(
             op("×", alts = listOf("*", "⋅", "x")),
@@ -525,14 +529,14 @@ object KeyboardLayoutProvider {
                 KeyDefinition("@", KeyAction.Character("@"), weight = 1.0f, longPressChars = listOf("_", "-", "+")),
                 KeyDefinition(spaceLabel, KeyAction.Space, weight = 2.6f),
                 KeyDefinition(".", KeyAction.Character("."), weight = 1.0f),
-                enterKey(state.enterKind, state.language).copy(weight = 2.15f)
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL).copy(weight = 2.15f)
             ) else listOf(
                 left.copy(weight = 1.25f),
                 emoji.copy(weight = 1.1f),
                 KeyDefinition("@", KeyAction.Character("@"), weight = 1.1f, longPressChars = listOf("_", "-", "+")),
                 KeyDefinition(spaceLabel, KeyAction.Space, weight = 3.3f),
                 KeyDefinition(".", KeyAction.Character("."), weight = 1.1f),
-                enterKey(state.enterKind, state.language).copy(weight = 2.15f)
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL).copy(weight = 2.15f)
             )
             FieldKind.URL -> if (nav) listOf(
                 left.copy(weight = 1.2f),
@@ -542,7 +546,7 @@ object KeyboardLayoutProvider {
                 KeyDefinition(".", KeyAction.Character("."), weight = 0.8f, longPressChars = urlDotAlts),
                 KeyDefinition("/", KeyAction.Character("/"), weight = 0.8f, longPressChars = urlSlashAlts),
                 KeyDefinition(".com", KeyAction.Character(".com"), weight = 1.2f, longPressChars = urlDomainAlts),
-                enterKey(state.enterKind, state.language).copy(weight = 2.0f)
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL).copy(weight = 2.0f)
             ) else listOf(
                 left.copy(weight = 1.2f),
                 emoji.copy(weight = 1.0f),
@@ -550,19 +554,29 @@ object KeyboardLayoutProvider {
                 KeyDefinition(".", KeyAction.Character("."), weight = 0.8f, longPressChars = urlDotAlts),
                 KeyDefinition("/", KeyAction.Character("/"), weight = 0.8f, longPressChars = urlSlashAlts),
                 KeyDefinition(".com", KeyAction.Character(".com"), weight = 1.3f, longPressChars = urlDomainAlts),
-                enterKey(state.enterKind, state.language).copy(weight = 2.0f)
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL).copy(weight = 2.0f)
             )
             FieldKind.TEXT -> if (nav) listOf(
                 left,
                 globe,
                 emoji.copy(weight = 1.0f),
                 KeyDefinition(spaceLabel, KeyAction.Space, weight = 4.25f),
-                enterKey(state.enterKind, state.language)
-            ) else listOf(
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL)
+            ) else if (state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL) {
+                // iOS 27 Original. One language: [123][space][return] with the emoji key under the keys (see utilityRow).
+                // Several languages: [123][emoji][space][return] and the globe under the keys.
+                val enter = enterKey(state.enterKind, state.language, true)
+                val space = KeyDefinition(spaceLabel, KeyAction.Space, weight = 5f, cornerLabel = state.language.badge)
+                if (state.enabledLanguages.size > 1) listOf(
+                    left.copy(weight = 1.5f), emoji.copy(weight = 1.5f), space.copy(weight = 4.5f), enter.copy(weight = 2.5f)
+                ) else listOf(
+                    left.copy(weight = 2.5f), space, enter.copy(weight = 2.5f)
+                )
+            } else listOf(
                 left,
                 emoji,
                 KeyDefinition(spaceLabel, KeyAction.Space, weight = 5f),
-                enterKey(state.enterKind, state.language)
+                enterKey(state.enterKind, state.language, state.keyboardTheme == KeyboardTheme.IOS27_ORIGINAL)
             )
         }
     }
@@ -652,8 +666,12 @@ object KeyboardLayoutProvider {
     private val urlSlashAlts = listOf("?", "&", "=", "#", ":")
     private val urlDomainAlts = listOf(".net", ".org", ".sa", ".edu", ".io")
 
-    private fun enterKey(kind: EnterKind, language: KeyboardLanguage): KeyDefinition {
+    private fun enterKey(kind: EnterKind, language: KeyboardLanguage, ios27Original: Boolean = false): KeyDefinition {
         val arabic = language.rtl
+        // iOS 27: a plain Return is a normal grey key with the return arrow; only Send/Search/Go/Done/Next are blue.
+        if (ios27Original && kind == EnterKind.RETURN) {
+            return KeyDefinition(label = "\u21B5", action = KeyAction.Enter, weight = 2.5f, isAccent = false)
+        }
         val text = when (kind) {
             EnterKind.RETURN -> language.returnLabel
             EnterKind.SEARCH -> if (arabic) "بحث" else "Search"

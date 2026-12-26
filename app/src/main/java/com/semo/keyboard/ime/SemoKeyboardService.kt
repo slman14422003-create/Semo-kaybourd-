@@ -888,6 +888,12 @@ class SemoKeyboardService :
         installViewTreeOwners(composeView)
         window?.window?.decorView?.let { installViewTreeOwners(it) }
 
+        // The window itself is transparent, so until Compose draws its first frame the app behind shows through
+        // (a blank gap under the field). Paint the last known panel colour as a placeholder; applyChrome removes it.
+        val cachedPanel = runCatching { getSharedPreferences("semo_chrome", MODE_PRIVATE).getInt("panel", 0) }.getOrDefault(0)
+        if (cachedPanel != 0) composeView.setBackgroundColor(cachedPanel or (0xFF shl 24))
+        inputViewRef = composeView
+
         window?.window?.setBackgroundDrawableResource(android.R.color.transparent)
         runCatching { window?.window?.setWindowAnimations(0) }
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -896,10 +902,14 @@ class SemoKeyboardService :
 
     private var chromeColor = 0
     private var chromeDark: Boolean? = null
+    private var inputViewRef: View? = null
 
     @Suppress("DEPRECATION")
     private fun applyChrome(panelColor: Int, dark: Boolean) {
+        // First composition is done: drop the placeholder colour a moment later (the real panel is drawn by Compose).
+        inputViewRef?.let { v -> if (v.background != null) v.postDelayed({ v.background = null }, 250) }
         if (panelColor == chromeColor && dark == chromeDark) return
+        runCatching { getSharedPreferences("semo_chrome", MODE_PRIVATE).edit().putInt("panel", panelColor).apply() }
         val w = window?.window ?: return
         chromeColor = panelColor
         chromeDark = dark

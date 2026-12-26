@@ -265,7 +265,7 @@ fun KeyboardScreen(
     val rows = remember(
         state.page, state.shiftState, state.language, state.numberRow, state.enterKind,
         state.englishLayout, state.arabicLayout, state.layoutVariants, state.style, state.arabicDigits, state.fieldKind,
-        state.hideButtonMode, state.numKeyTarget, state.navButtons
+        state.hideButtonMode, state.numKeyTarget, state.navButtons, state.keyboardTheme, state.enabledLanguages
     ) { KeyboardLayoutProvider.rows(state) }
 
     val edgeToEdgeIme = Build.VERSION.SDK_INT >= 35
@@ -2039,6 +2039,17 @@ private fun KeyContent(def: KeyDefinition, textColor: Color, iconSize: Dp) {
             tint = textColor,
             modifier = Modifier.size(iconSize * kScale)
         )
+    } else if (def.action == KeyAction.Space && def.cornerLabel.isNotEmpty()) {
+        // iOS 27 Original: empty space bar with a small language mark in the bottom-right corner.
+        Box(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = def.cornerLabel,
+                color = textColor.copy(alpha = 0.5f),
+                fontSize = 10.sp,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 4.dp)
+            )
+        }
     } else {
         val isLetter = def.action is KeyAction.Character
 
