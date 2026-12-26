@@ -1,5 +1,13 @@
 # سجل المهام
 
+## Note: CI error "Unresolved reference AutoCorrect" (DiagEngines, SemoKeyboardService, KeyboardViewModel)
+- Not caused by the glass removal: domain/logic/AutoCorrect.kt (object AutoCorrect) is untouched and present in the project zip. The CI checkout lacked that object, most likely because the repo file was overwritten when AutoCorrectPage was added (similar names). Two different files: domain/logic/AutoCorrect.kt = engine (package com.semo.keyboard.domain.logic, object AutoCorrect); ui/settings/AutoCorrectPage.kt = settings screen (package com.semo.keyboard.ui.settings, fun AutoCorrectPage). Each must exist exactly once.
+
+## Task: CI fix after the glass removal ("Unresolved reference AutoCorrectPage")
+- SmartBlurPages.kt held three composables: AutoCorrectPage, BlurPage, BlurPreview. Deleting the whole file also deleted AutoCorrectPage, which SettingsScreen.kt still uses (first CI run, line 177). Restored it unchanged as ui/settings/AutoCorrectPage.kt; BlurPage and BlurPreview stay deleted.
+- Lesson: before deleting a file, list ALL its top-level declarations and check each against the rest of the code.
+- Checked again after the fix: every com.semo.keyboard import resolves to a declared symbol and nothing references the removed glass API. Still not compiled locally; the next CI run is the test.
+
 ## Task: Fix "different signature" on every update
 - Cause: app/build.gradle.kts only used the fixed key when app/semo-release.p12 existed and SEMO_KS_PASS was set. The p12 was never in the repo (.gitignore had *.p12) and the fallback was the auto-generated debug key, which is new on every GitHub runner, so every build had another signature and Android refused to update over the previous one (in-app updater included).
 - Fix: app/semo-release.p12 is now in the repo (new key, alias semo, PKCS12, valid 100 years); .gitignore un-ignores exactly that file; the gradle config always uses it for release AND debug (same package name, so they can replace each other). Built-in password, overridable by env SEMO_SIGN_PASS. The old SEMO_KS_* secrets are no longer read, so an old secret cannot break the build.
