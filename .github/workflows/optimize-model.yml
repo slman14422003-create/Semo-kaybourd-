@@ -38,7 +38,9 @@ jobs:
           python-version: '3.12'
 
       - name: Install tools
-        run: pip install onnx onnxruntime numpy tokenizers
+        # tokenizers 1.x moved encode()/decode() to a compiled object and changes ids in a few places; the model was
+        # trained with the 0.x tokenizer, so keep evaluating with it.
+        run: pip install onnx onnxruntime numpy "tokenizers<1"
 
       - name: Build and evaluate variants
         run: |

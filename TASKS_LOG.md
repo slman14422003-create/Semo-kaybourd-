@@ -1,5 +1,10 @@
 # سجل المهام
 
+## Task: "Optimize model" workflow failed (AttributeError: Tokenizer has no attribute encode)
+- Cause: the workflow installed the newest tokenizers, which is now 1.0.1. In 1.x encode()/decode() moved to a compiled read-only tokenizer (tokenizer.compile()), and ids change in a few places. Separate from the app build; the APK workflows were not affected.
+- Fix: .github/workflows/optimize-model.yml pins "tokenizers<1" (the model was trained and is shipped with the 0.x ids); tools/optimize_ruq.py also accepts 1.x (compiles first, reads .ids).
+- Not run: the steps after the tokenizer (quantization and evaluation with onnx 1.24 / onnxruntime 1.32) have never executed in this CI image, so another failure further down is possible.
+
 ## Task: iOS 27 Original closer to the reference + opening gap
 - Not compiled here; check CI first. Reference: the iOS 27 concept image (English) and the earlier Arabic photo.
 - Theme IOS27_ORIGINAL only (other themes unchanged): a plain Return is now a grey key with the return arrow (before: blue key with the word "return"); Send/Search/Go/Done/Next stay blue with text. Space bar has no centred name, only a small language mark (KeyDefinition.cornerLabel = language badge) at the bottom-right. One enabled language: bottom row [123][space][return] and the emoji key under the keys (left) with the mic (right); several languages: [123][emoji][space][return] and the globe under the keys, so one-tap language switching is kept.

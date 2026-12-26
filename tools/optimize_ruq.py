@@ -36,6 +36,9 @@ def load_contexts(tokenizer_path, corpus_path, allow_random, vocab_size):
     try:
         from tokenizers import Tokenizer
         tok = Tokenizer.from_file(tokenizer_path)
+        # tokenizers >= 1.0: encode() lives on a compiled, read-only tokenizer (0.x: on Tokenizer itself)
+        if not hasattr(tok, "encode") and hasattr(tok, "compile"):
+            tok = tok.compile()
     except Exception as e:
         if not allow_random:
             raise SystemExit("tokenizers unavailable: %s" % e)
@@ -49,7 +52,8 @@ def load_contexts(tokenizer_path, corpus_path, allow_random, vocab_size):
             ks = list(range(1, len(words)))
             rng.shuffle(ks)
             for k in sorted(ks[:4]):
-                ids = tok.encode(" " + " ".join(words[:k])).ids
+                enc = tok.encode(" " + " ".join(words[:k]))
+                ids = list(enc.ids if hasattr(enc, "ids") else enc)
                 ids = [BOS] + ids
                 if len(ids) > MAX_CTX:
                     ids = [BOS] + ids[-(MAX_CTX - 1):]
