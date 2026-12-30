@@ -6,11 +6,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.semo.keyboard.domain.model.KeyboardSize
 import com.semo.keyboard.domain.model.KeyboardStyle
 import com.semo.keyboard.domain.model.KeyboardTheme
+import com.semo.keyboard.domain.model.ThemeTweaks
+import androidx.compose.ui.graphics.luminance
 import com.semo.keyboard.domain.model.KeySpacing
 
 object SemoPalette {
@@ -224,7 +227,7 @@ private val ThemeLavenderLight = lightTheme(0xFFDDD6EC, 0xFFB9AED6, 0xFF8E44C9, 
 private val ThemeGraphiteLight = lightTheme(0xFFD8D9DC, 0xFFB3B5BA, 0xFF636366, 0xFF8A8C91)
 private val ThemeMintLight = lightTheme(0xFFD0E6E3, 0xFFA8CBC6, 0xFF00A896, 0xFF7FA09B)
 
-fun semoColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme = KeyboardTheme.IOS): SemoKeyboardColors = when (style) {
+private fun baseColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme): SemoKeyboardColors = when (style) {
     KeyboardStyle.IOS18 -> when (theme) {
         KeyboardTheme.IOS -> if (dark) Ios18Dark else Ios18Light
         KeyboardTheme.IOS27 -> if (dark) ThemeIos27Dark else ThemeIos27Light
@@ -239,6 +242,61 @@ fun semoColors(style: KeyboardStyle, dark: Boolean, theme: KeyboardTheme = Keybo
         KeyboardTheme.IOS27_ORIGINAL -> if (dark) ThemeIos27OriginalDark else ThemeIos27OriginalLight
     }
 }
+
+private fun deepen(c: Color, amount: Float, dark: Boolean): Color = when {
+    amount > 0f -> mix(c, Color.Black, amount * (if (dark) 1f else 0.3f))
+    amount < 0f -> mix(c, Color.White, -amount * (if (dark) 0.35f else 0.3f))
+    else -> c
+}
+
+private fun toneOf(c: Color, amount: Float, dark: Boolean): Color = when {
+    amount > 0f -> mix(c, Color.White, amount * 0.3f)
+    amount < 0f -> mix(c, Color.Black, -amount * (if (dark) 0.6f else 0.25f))
+    else -> c
+}
+
+private fun hueOf(c: Color): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    return hsv[0]
+}
+
+private fun tinted(c: Color, hue: Float, amount: Float): Color {
+    if (amount <= 0f) return c
+    val v = maxOf(c.red, c.green, c.blue).coerceAtLeast(0.1f)
+    return mix(c, Color.hsv(hue, 0.8f, v), 0.7f * amount)
+}
+
+fun applyTweaks(base: SemoKeyboardColors, dark: Boolean, t: ThemeTweaks): SemoKeyboardColors {
+    if (t.isDefault) return base
+    val depth = t.depth / 100f
+    val tone = t.keyTone / 100f
+    val tint = t.tint / 100f
+    val accent = if (t.hue >= 0) Color.hsv(t.hue.toFloat(), if (dark) 0.78f else 0.88f, if (dark) 1f else 0.85f) else base.keyAccent
+    val hue = if (t.hue >= 0) t.hue.toFloat() else hueOf(base.keyAccent)
+    fun key(c: Color) = tinted(toneOf(c, tone, dark), hue, tint)
+    val panel = tinted(deepen(base.panel, depth, dark), hue, tint)
+    val shadow = if (base.keyShadow == base.panel) panel else tinted(deepen(base.keyShadow, depth, dark), hue, tint)
+    return base.copy(
+        panel = panel,
+        key = key(base.key),
+        keyPressed = key(base.keyPressed),
+        keySpecial = key(base.keySpecial),
+        keyAccent = accent,
+        textOnAccent = if (accent.luminance() > 0.55f) Color.Black else Color.White,
+        keyShadow = shadow,
+        chip = key(base.chip),
+        bubble = key(base.bubble),
+        divider = tinted(deepen(base.divider, depth, dark), hue, tint)
+    )
+}
+
+fun semoColors(
+    style: KeyboardStyle,
+    dark: Boolean,
+    theme: KeyboardTheme = KeyboardTheme.IOS,
+    tweaks: ThemeTweaks = ThemeTweaks()
+): SemoKeyboardColors = applyTweaks(baseColors(style, dark, theme), dark, tweaks)
 
 @Immutable
 data class KeyMetrics(

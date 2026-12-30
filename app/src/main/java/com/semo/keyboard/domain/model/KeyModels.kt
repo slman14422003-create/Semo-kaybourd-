@@ -104,6 +104,20 @@ enum class LearnSpeed { CAREFUL, NORMAL, FAST }
 
 enum class KeyboardTheme { IOS, IOS27, MIDNIGHT, OCEAN, FOREST, ROSE, SUNSET, LAVENDER, GRAPHITE, MINT, IOS27_ORIGINAL }
 
+/**
+ * User adjustments applied on top of any keyboard theme.
+ * depth: -100 lighter panel .. 100 deeper black. keyTone: -100 darker keys .. 100 lighter keys.
+ * hue: -1 keeps the theme accent, 0..359 replaces it. tint: 0..100 how much of that hue flows into panel and keys.
+ */
+data class ThemeTweaks(
+    val depth: Int = 0,
+    val keyTone: Int = 0,
+    val hue: Int = -1,
+    val tint: Int = 0
+) {
+    val isDefault: Boolean get() = depth == 0 && keyTone == 0 && hue < 0 && tint == 0
+}
+
 enum class KeyboardSize { SMALL, MEDIUM, LARGE }
 
 enum class KeySpacing(val horizontal: Float, val vertical: Float) {
@@ -255,6 +269,7 @@ data class SemoSettings(
     val translateTarget: String = "en",
     val translateRecents: List<String> = emptyList(),
     val keyboardTheme: KeyboardTheme = KeyboardTheme.IOS,
+    val themeTweaks: ThemeTweaks = ThemeTweaks(),
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val autoCacheClear: Boolean = true,
     val hideAppIcon: Boolean = false
@@ -370,6 +385,7 @@ data class KeyboardUiState(
     val animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     val navButtons: Boolean = false,
     val keyboardTheme: KeyboardTheme = KeyboardTheme.IOS,
+    val themeTweaks: ThemeTweaks = ThemeTweaks(),
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val autoCacheClear: Boolean = true,
     val ready: Boolean = false

@@ -96,6 +96,7 @@ import com.semo.keyboard.domain.model.ThemeMode
 import com.semo.keyboard.ime.KeyClickPlayer
 import com.semo.keyboard.ui.keyboard.KeyFeedback
 import com.semo.keyboard.ui.theme.SemoPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import androidx.activity.compose.BackHandler
@@ -634,10 +635,21 @@ private fun ShortcutsPage(
 @Composable
 private fun AppearancePage(repo: SettingsRepository, settings: SemoSettings, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    SubPage(L("المظهر والحجم"), onBack) {
+    var draft by remember { mutableStateOf(settings.themeTweaks) }
+    LaunchedEffect(draft) {
+        if (draft != settings.themeTweaks) {
+            delay(120)
+            repo.setThemeTweaks(draft)
+        }
+    }
+    SubPage(L("المظهر والحجم"), onBack, pinned = { ThemeLivePreview(settings, draft) }) {
         Section(com.semo.keyboard.ui.appString(R.string.themes_title)) {
             ThemePickerBlock(repo, settings)
         }
+        Section(com.semo.keyboard.ui.appString(R.string.tweaks_title)) {
+            ThemeTweaksBlock(draft) { draft = it }
+        }
+        Hint(com.semo.keyboard.ui.appString(R.string.tweak_hint))
         Section(L("الشكل")) {
             SwitchRow(
                 com.semo.keyboard.ui.appString(R.string.auto_fit_title), R.drawable.ic_set_height, IconTeal, settings.autoFit,

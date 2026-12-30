@@ -46,6 +46,13 @@ import com.semo.keyboard.ui.theme.SemoPalette
 import com.semo.keyboard.ui.theme.semoColors
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Brush
+import com.semo.keyboard.domain.model.ThemeTweaks
+import com.semo.keyboard.ui.theme.keyMetrics
+import kotlin.math.roundToInt
 
 @StringRes
 internal fun themeNameRes(theme: KeyboardTheme): Int = when (theme) {
@@ -80,9 +87,6 @@ internal fun ThemePickerBlock(repo: SettingsRepository, settings: SemoSettings) 
             .padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(modifier = Modifier.padding(horizontal = 14.dp)) {
-            LargePreview(semoColors(settings.style, dark, settings.keyboardTheme))
-        }
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
@@ -102,68 +106,139 @@ internal fun ThemePickerBlock(repo: SettingsRepository, settings: SemoSettings) 
 }
 
 @Composable
-private fun LargePreview(target: SemoKeyboardColors) {
-    val panel = animatedColor(target.panel)
-    val key = animatedColor(target.key)
-    val special = animatedColor(target.keySpecial)
-    val accent = animatedColor(target.keyAccent)
-    val muted = animatedColor(target.textMuted)
+internal fun settingsIsDark(settings: SemoSettings): Boolean = when (settings.themeMode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+internal fun ThemeLivePreview(settings: SemoSettings, tweaks: ThemeTweaks) {
+    val dark = settingsIsDark(settings)
+    val colors = remember(settings.style, dark, settings.keyboardTheme, tweaks) {
+        semoColors(settings.style, dark, settings.keyboardTheme, tweaks)
+    }
+    val metrics = remember(settings.style, settings.size, settings.keySpacing, settings.keyboardTheme) {
+        keyMetrics(settings.style, settings.size, 360f, settings.keySpacing, 1f, settings.keyboardTheme)
+    }
+    val keyHeight = (metrics.keyHeight.value * 0.74f).dp
+    val gap = metrics.keySpacing
+    val shape = RoundedCornerShape(metrics.keyRadius)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(panel)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.panel)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(gap)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().height(26.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            repeat(3) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(muted.copy(alpha = 0.35f))
-                )
-            }
-        }
-        KeyRow(10, key, accent = null)
-        KeyRow(9, key, accent = null)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1.4f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(special))
-            Box(Modifier.weight(7f).height(26.dp), contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(7) { Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(key)) }
+            listOf(R.string.preview_sample_1, R.string.preview_sample_2, R.string.preview_sample_3).forEachIndexed { i, res ->
+                if (i > 0) Box(Modifier.width(1.dp).height(16.dp).background(colors.divider))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(appString(res), color = colors.suggestion, fontSize = 14.sp)
                 }
             }
-            Box(Modifier.weight(1.4f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(special))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1.4f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(special))
-            Box(Modifier.weight(5f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(key))
-            Box(Modifier.weight(2.2f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(accent))
+        PreviewLetters("qwertyuiop", colors, keyHeight, gap, shape)
+        PreviewLetters("asdfghjkl", colors, keyHeight, gap, shape, 0.5f)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+            PreviewKey("\u21E7", 1.5f, colors.keySpecial, colors.text, keyHeight, shape)
+            "zxcvbnm".forEach { PreviewKey(it.toString(), 1f, colors.key, colors.text, keyHeight, shape) }
+            PreviewKey("\u232B", 1.5f, colors.keySpecial, colors.text, keyHeight, shape)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+            PreviewKey(appString(R.string.preview_key_123), 1.6f, colors.keySpecial, colors.text, keyHeight, shape)
+            PreviewKey("", 5f, colors.key, colors.text, keyHeight, shape)
+            PreviewKey(appString(R.string.preview_key_return), 2.2f, colors.keyAccent, colors.textOnAccent, keyHeight, shape)
         }
     }
 }
 
 @Composable
-private fun KeyRow(count: Int, key: Color, accent: Color?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        repeat(count) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (accent != null && it == count - 1) accent else key)
-            )
-        }
+private fun PreviewLetters(letters: String, colors: SemoKeyboardColors, height: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp, shape: RoundedCornerShape, edge: Float = 0f) {
+    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+        if (edge > 0f) Spacer(Modifier.weight(edge))
+        letters.forEach { PreviewKey(it.toString(), 1f, colors.key, colors.text, height, shape) }
+        if (edge > 0f) Spacer(Modifier.weight(edge))
+    }
+}
+
+@Composable
+private fun RowScope.PreviewKey(label: String, weight: Float, bg: Color, fg: Color, height: androidx.compose.ui.unit.Dp, shape: RoundedCornerShape) {
+    Box(
+        modifier = Modifier.weight(weight).height(height).clip(shape).background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        if (label.isNotEmpty()) Text(label, color = fg, fontSize = 15.sp)
+    }
+}
+
+private fun signedLabel(v: Int): String = if (v > 0) "+$v" else v.toString()
+
+@Composable
+internal fun ThemeTweaksBlock(tweaks: ThemeTweaks, onChange: (ThemeTweaks) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        SliderRow(
+            title = appString(R.string.tweak_depth),
+            valueLabel = signedLabel(tweaks.depth),
+            value = tweaks.depth.toFloat(),
+            range = -100f..100f,
+            steps = 0,
+            onChange = { onChange(tweaks.copy(depth = it.roundToInt())) },
+            onFinish = {}
+        )
+        SliderRow(
+            title = appString(R.string.tweak_key_tone),
+            valueLabel = signedLabel(tweaks.keyTone),
+            value = tweaks.keyTone.toFloat(),
+            range = -100f..100f,
+            steps = 0,
+            onChange = { onChange(tweaks.copy(keyTone = it.roundToInt())) },
+            onFinish = {}
+        )
+        SliderRow(
+            title = appString(R.string.tweak_hue),
+            valueLabel = if (tweaks.hue < 0) appString(R.string.tweak_hue_theme) else "${tweaks.hue}\u00B0",
+            value = if (tweaks.hue < 0) 0f else if (tweaks.hue == 0) 360f else tweaks.hue.toFloat(),
+            range = 0f..360f,
+            steps = 0,
+            onChange = {
+                val r = it.roundToInt()
+                onChange(tweaks.copy(hue = if (r <= 0) -1 else r % 360))
+            },
+            onFinish = {}
+        )
+        val rainbow = remember { Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f, 0.85f, 1f) }) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(rainbow)
+        )
+        SliderRow(
+            title = appString(R.string.tweak_tint),
+            valueLabel = "${tweaks.tint}%",
+            value = tweaks.tint.toFloat(),
+            range = 0f..100f,
+            steps = 0,
+            onChange = { onChange(tweaks.copy(tint = it.roundToInt())) },
+            onFinish = {}
+        )
+        Text(
+            text = appString(R.string.tweak_reset),
+            color = SemoPalette.Accent,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .clickable(enabled = !tweaks.isDefault) { onChange(ThemeTweaks()) }
+        )
     }
 }
 

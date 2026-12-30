@@ -391,7 +391,7 @@ internal fun NavRow(title: String, summary: String, iconRes: Int, tint: Color, o
 }
 
 @Composable
-internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun SubPage(title: String, onBack: () -> Unit, pinned: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -420,6 +420,9 @@ internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () 
             }
             Spacer(Modifier.width(12.dp))
             Text(title, color = SemoPalette.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        if (pinned != null) {
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { pinned() }
         }
         Column(
             modifier = Modifier

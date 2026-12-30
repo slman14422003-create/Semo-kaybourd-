@@ -234,9 +234,13 @@ class ClipboardRepository(context: Context) {
     private suspend fun prepare(text: String): String? {
         if (!appContext.isUserStorageUnlocked()) return null
         val body = withContext(Dispatchers.Default) {
-            val raw = sanitize(text).replace("\r\n", "\n").replace('\r', '\n').replace(SEP, " ")
-            if (raw.isClipImage() || raw.isClipFile()) raw else raw.trimEnd().trimStart('\n', '\r')
-        }
+            try {
+                val raw = sanitize(text)
+                if (raw.isClipImage() || raw.isClipFile()) raw else trimClip(raw)
+            } catch (e: OutOfMemoryError) {
+                null
+            }
+        } ?: return null
         if (body.isBlank()) return null
         return when {
             body.isClipImage() || body.isClipFile() -> body
@@ -291,12 +295,25 @@ class ClipboardRepository(context: Context) {
         return ok
     }
 
+    private fun trimClip(raw: String): String {
+        var start = 0
+        var end = raw.length
+        while (end > 0 && raw[end - 1].isWhitespace()) end--
+        while (start < end && (raw[start] == '\n' || raw[start] == '\r')) start++
+        return if (start == 0 && end == raw.length) raw else raw.substring(start, end)
+    }
+
     private fun sanitize(s: String): String {
         val sb = StringBuilder(s.length)
         var i = 0
         while (i < s.length) {
             val c = s[i]
             when {
+                c == '\r' -> {
+                    sb.append('\n')
+                    if (i + 1 < s.length && s[i + 1] == '\n') i++
+                }
+                c == '\u001E' -> sb.append(' ')
                 c == '\u0000' || c == '\uFEFF' || c == '\uFFFC' -> {}
                 c.isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate() -> {
                     sb.append(c).append(s[i + 1])

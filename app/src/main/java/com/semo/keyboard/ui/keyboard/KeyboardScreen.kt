@@ -229,8 +229,8 @@ fun KeyboardScreen(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = remember(state.style, isDark, state.keyboardTheme) {
-        semoColors(state.style, isDark, state.keyboardTheme)
+    val colors = remember(state.style, isDark, state.keyboardTheme, state.themeTweaks) {
+        semoColors(state.style, isDark, state.keyboardTheme, state.themeTweaks)
     }
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp
@@ -1909,11 +1909,13 @@ private suspend fun PointerInputScope.spaceGestures(
 ) {
     val stepX = 10.dp.toPx()
     val stepY = 26.dp.toPx()
+    val enterSlop = maxOf(viewConfiguration.touchSlop * 1.6f, 12.dp.toPx())
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         onPressedChange(true)
+        var trackpadOn = false
         try {
-
+            var lastSeen = down.position
             val outcome: Int? = withTimeoutOrNull(holdMs) {
                 var result = 0
                 while (result == 0) {
@@ -1922,28 +1924,43 @@ private suspend fun PointerInputScope.spaceGestures(
                     result = when {
                         change == null -> 2
                         change.changedToUpIgnoreConsumed() -> 1
-                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> 2
-                        else -> 0
+                        else -> {
+                            lastSeen = change.position
+                            if ((change.position - down.position).getDistance() > enterSlop) {
+                                change.consume()
+                                3
+                            } else 0
+                        }
                     }
                 }
                 result
             }
             when (outcome) {
                 1 -> onTap()
-                null -> {
+                2 -> Unit
+                else -> {
+                    trackpadOn = true
                     onTrackpad(true)
                     var accX = 0f
                     var accY = 0f
+                    var last = down.position
+                    var current = lastSeen
+                    var first = true
                     while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.changedToUpIgnoreConsumed()) {
+                        if (!first) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.changedToUpIgnoreConsumed()) {
+                                change.consume()
+                                break
+                            }
+                            current = change.position
                             change.consume()
-                            break
                         }
-                        val delta = change.positionChange()
-                        accX += delta.x
-                        accY += delta.y
+                        first = false
+                        accX += current.x - last.x
+                        accY += current.y - last.y
+                        last = current
                         val stepsX = (accX / stepX).toInt()
                         val stepsY = (accY / stepY).toInt()
                         if (stepsX != 0 || stepsY != 0) {
@@ -1951,14 +1968,12 @@ private suspend fun PointerInputScope.spaceGestures(
                             accX -= stepsX * stepX
                             accY -= stepsY * stepY
                         }
-                        change.consume()
                     }
                 }
-                else -> Unit
             }
         } finally {
             onPressedChange(false)
-            onTrackpad(false)
+            if (trackpadOn) onTrackpad(false)
         }
     }
 }

@@ -179,4 +179,18 @@
     <string name="clip_field_undo">تراجع عن المسح</string>
     <string name="clip_cd_keyboard">لوحة المفاتيح</string>
     <string name="clip_cd_pinned">المثبّت فقط</string>
+    <string name="tweaks_title">الألوان والعمق</string>
+    <string name="tweak_depth">عمق السواد</string>
+    <string name="tweak_key_tone">درجة المفاتيح (أغمق / أفتح)</string>
+    <string name="tweak_hue">لون التمييز</string>
+    <string name="tweak_hue_theme">لون الثيم الأصلي</string>
+    <string name="tweak_tint">صبغة اللون على اللوحة والمفاتيح</string>
+    <string name="tweak_reset">إعادة الألوان للأصل</string>
+    <string name="tweak_hint">المعاينة بالأعلى بتتغير فورًا والكيبورد الحقيقي بيلحقها وإنت عم تحرّك الأشرطة، بدون ما تسكّره وتفتحه.</string>
+    <string name="preview_label">معاينة مباشرة</string>
+    <string name="preview_sample_1">Hello</string>
+    <string name="preview_sample_2">I</string>
+    <string name="preview_sample_3">The</string>
+    <string name="preview_key_123">123</string>
+    <string name="preview_key_return">return</string>
 </resources>

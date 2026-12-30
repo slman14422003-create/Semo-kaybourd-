@@ -32,6 +32,7 @@ import com.semo.keyboard.domain.model.KeySpacing
 import com.semo.keyboard.domain.model.NumKeyTarget
 import com.semo.keyboard.domain.model.ToolbarItem
 import com.semo.keyboard.domain.model.KeyboardTheme
+import com.semo.keyboard.domain.model.ThemeTweaks
 import com.semo.keyboard.domain.model.AppLanguage
 import com.semo.keyboard.domain.logic.TranslateLanguages
 import com.semo.keyboard.domain.model.OneHandMode
@@ -213,6 +214,10 @@ class SettingsRepository(context: Context) {
         val TOOLBAR_ITEMS = stringPreferencesKey("toolbar_items")
         val ENABLED_LANGUAGES = stringPreferencesKey("enabled_languages")
         val KEYBOARD_SCALE = floatPreferencesKey("keyboard_scale")
+        val THEME_DEPTH = intPreferencesKey("theme_depth")
+        val THEME_KEY_TONE = intPreferencesKey("theme_key_tone")
+        val THEME_HUE = intPreferencesKey("theme_hue")
+        val THEME_TINT = intPreferencesKey("theme_tint")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val TRANSLATE_TARGET = stringPreferencesKey("translate_target")
         val TRANSLATE_RECENTS = stringPreferencesKey("translate_recents")
@@ -228,6 +233,12 @@ class SettingsRepository(context: Context) {
             SemoSettings(
                 themeMode = p[Keys.THEME_MODE].toEnumOr(ThemeMode.SYSTEM),
                 keyboardTheme = p[Keys.KEYBOARD_THEME].toEnumOr(KeyboardTheme.IOS),
+                themeTweaks = ThemeTweaks(
+                    depth = (p[Keys.THEME_DEPTH] ?: 0).coerceIn(-100, 100),
+                    keyTone = (p[Keys.THEME_KEY_TONE] ?: 0).coerceIn(-100, 100),
+                    hue = (p[Keys.THEME_HUE] ?: -1).coerceIn(-1, 359),
+                    tint = (p[Keys.THEME_TINT] ?: 0).coerceIn(0, 100)
+                ),
                 appLanguage = p[Keys.APP_LANGUAGE].toEnumOr(AppLanguage.SYSTEM),
                 autoCacheClear = p[Keys.AUTO_CACHE_CLEAR] ?: true,
                 soundEnabled = p[Keys.SOUND] ?: true,
@@ -314,6 +325,14 @@ class SettingsRepository(context: Context) {
     suspend fun setAppLanguage(language: AppLanguage) { store.edit { it[Keys.APP_LANGUAGE] = language.name } }
     suspend fun setAutoCacheClear(v: Boolean) { store.edit { it[Keys.AUTO_CACHE_CLEAR] = v } }
     suspend fun setKeyboardTheme(theme: KeyboardTheme) { store.edit { it[Keys.KEYBOARD_THEME] = theme.name } }
+    suspend fun setThemeTweaks(v: ThemeTweaks) {
+        store.edit {
+            it[Keys.THEME_DEPTH] = v.depth.coerceIn(-100, 100)
+            it[Keys.THEME_KEY_TONE] = v.keyTone.coerceIn(-100, 100)
+            it[Keys.THEME_HUE] = v.hue.coerceIn(-1, 359)
+            it[Keys.THEME_TINT] = v.tint.coerceIn(0, 100)
+        }
+    }
     suspend fun setSoundEnabled(v: Boolean) { store.edit { it[Keys.SOUND] = v } }
     suspend fun setSoundVolume(v: Float) { store.edit { it[Keys.SOUND_VOLUME] = v.coerceIn(0f, 1f) } }
     suspend fun setHapticEnabled(v: Boolean) { store.edit { it[Keys.HAPTIC] = v } }

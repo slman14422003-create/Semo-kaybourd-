@@ -17,22 +17,31 @@ class ClipTextStore(context: Context) {
         if (!app.isUserStorageUnlocked()) return null
         return runCatching {
             dir.mkdirs()
-            val bytes = text.toByteArray(Charsets.UTF_8)
-            val hash = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }.take(20)
-            val name = "$hash.gz"
-            val target = file(name)
-            if (target.exists()) {
-                target.setLastModified(System.currentTimeMillis())
-            } else {
-                val tmp = File(dir, "tmp_" + System.nanoTime())
-                try {
-                    GZIPOutputStream(tmp.outputStream().buffered(64 * 1024), 64 * 1024).use { it.write(bytes) }
-                    if (!tmp.renameTo(target)) return null
-                } finally {
-                    if (tmp.exists()) tmp.delete()
+            val digest = MessageDigest.getInstance("SHA-1")
+            val tmp = File(dir, "tmp_" + System.nanoTime())
+            try {
+                java.security.DigestOutputStream(tmp.outputStream().buffered(64 * 1024), digest).use { sink ->
+                    GZIPOutputStream(sink, 64 * 1024).bufferedWriter(Charsets.UTF_8).use { w ->
+                        var i = 0
+                        while (i < text.length) {
+                            val n = minOf(CHUNK, text.length - i)
+                            w.write(text, i, n)
+                            i += n
+                        }
+                    }
                 }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }.take(20)
+                val name = "$hash.gz"
+                val target = file(name)
+                if (target.exists()) {
+                    target.setLastModified(System.currentTimeMillis())
+                } else if (!tmp.renameTo(target)) {
+                    return null
+                }
+                name
+            } finally {
+                if (tmp.exists()) tmp.delete()
             }
-            name
         }.getOrNull()
     }
 
@@ -69,5 +78,6 @@ class ClipTextStore(context: Context) {
 
     companion object {
         const val DIR_NAME = "clip_texts"
+        private const val CHUNK = 64 * 1024
     }
 }

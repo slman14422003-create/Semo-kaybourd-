@@ -114,9 +114,10 @@ private const val SHOT_BATCH_MAX = 10
 private const val SHOT_MAX_ROUNDS = 4
 private val SHOT_SHOW_DELAYS = longArrayOf(0L, 700L)
 private val SHOT_EVENT_DELAYS = longArrayOf(250L, 500L, 900L, 1600L, 2600L)
-private val CLIP_FORCE_DELAYS = longArrayOf(0L, 60L, 150L, 300L, 600L, 1200L)
+private val CLIP_FORCE_DELAYS = longArrayOf(0L, 60L, 150L, 300L, 600L, 1200L, 2500L, 4000L)
 private val CLIP_POLL_DELAYS = longArrayOf(0L, 60L, 150L, 300L, 600L)
 private const val CLIP_MAX_FAILS = 3
+private val CLIP_SAVE_RETRY_DELAYS = longArrayOf(300L, 900L, 2000L)
 private const val HTML_CLIP_MAX = 2_000_000
 private val IMG_SRC_REGEX = Regex("""<img[^>]+src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
@@ -629,6 +630,15 @@ class SemoKeyboardService :
                 snap = withContext(Dispatchers.IO) { runCatching { readClip(first) }.getOrNull() }
                 if (snap != null && (snap.text != null || snap.imageMime != null || snap.asFile)) break
             }
+            if (snap == null && force) {
+                val textual = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val d = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClipDescription
+                        d != null && (d.hasMimeType("text/*"))
+                    }.getOrDefault(false)
+                }
+                if (textual) viewModel.onClipFailed(ClipNotice.TOO_LARGE)
+            }
             val s = snap ?: return@launch
             fun markHandled() {
                 if (ts != 0L) lastClipTs = ts
@@ -718,15 +728,15 @@ class SemoKeyboardService :
                 return@launch
             }
             var stored = clipboardRepository.add(text)
-            if (stored == null) {
-                delay(300)
+            for (wait in CLIP_SAVE_RETRY_DELAYS) {
+                if (stored != null) break
+                delay(wait)
                 stored = clipboardRepository.add(text)
             }
             if (stored == null) {
-                if (noteClipFailure(key)) {
-                    markHandled()
-                    viewModel.onClipFailed(ClipNotice.STORAGE_FULL)
-                }
+                lastCapturedClip = key
+                markHandled()
+                viewModel.onClipFailed(ClipNotice.STORAGE_FULL)
                 return@launch
             }
             clipFailKey = null

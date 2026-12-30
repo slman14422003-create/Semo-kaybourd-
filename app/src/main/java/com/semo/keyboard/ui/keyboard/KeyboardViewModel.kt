@@ -47,6 +47,7 @@ import com.semo.keyboard.domain.model.FieldKind
 import com.semo.keyboard.domain.logic.ArabicText
 import com.semo.keyboard.domain.logic.Arabizi
 import com.semo.keyboard.domain.logic.SentenceRules
+import com.semo.keyboard.domain.logic.LinkGuard
 import com.semo.keyboard.domain.model.Script
 import com.semo.keyboard.domain.model.KeyAction
 import com.semo.keyboard.domain.model.KeyDefinition
@@ -413,6 +414,7 @@ class KeyboardViewModel(
                 language = s.language,
                 themeMode = s.themeMode,
                 keyboardTheme = s.keyboardTheme,
+                themeTweaks = s.themeTweaks,
                 soundEnabled = s.soundEnabled,
                 soundVolume = s.soundVolume,
                 hapticEnabled = s.hapticEnabled,
@@ -516,6 +518,7 @@ class KeyboardViewModel(
         undo = null
         editWatch = null
         lastFinal = null
+        dropTail()
         refreshSuggestions()
 
         launchSafe {
@@ -609,19 +612,22 @@ class KeyboardViewModel(
 
                     val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true)
                     if (before != null) {
-                        val punctFix = if (state.correctOnPunctuation && ch in AUTOCORRECT_TRIGGERS) applyAutoCorrect(before) else null
+                        val punctFix = if (state.correctOnPunctuation && ch in AUTOCORRECT_TRIGGERS) applyAutoCorrect(before, strict = ch == '.' || ch == ':') else null
                         if (punctFix != null) {
                             editWatch = null
                             punctUndo = Correction(punctFix.original, punctFix.fixed, typed)
                         } else {
                             val typedWord = SuggestionEngine.currentWord(before)
                             finishEditWatch(before, typedWord)
-                            learnAsync { learnWord(typedWord, before) }
+                            if (!LinkGuard.endsInLink(before)) learnAsync { learnWord(typedWord, before) }
                             rememberFinal(before, typedWord)
                         }
+                    } else {
+                        learnFromFallback()
                     }
                 }
                 bridge.commitText(typed)
+                noteTyped(typed)
                 if (punctUndo != null) {
                     undo = punctUndo
                     punctUndo = null
@@ -637,15 +643,19 @@ class KeyboardViewModel(
             KeyAction.Space -> {
                 val before = bridge.textBeforeCursorWithin(40, WORD_END_READ_MS, true)
                 if (before == null) {
+                    learnFromFallback()
                     handleSpace(state.language, state.doubleSpacePeriod, "")
+                    noteTyped(" ")
                 } else {
                     val corrected = applyAutoCorrect(before)
                     val finalWord = corrected?.fixed ?: SuggestionEngine.currentWord(before)
                     val learnedFrom = if (corrected == null) before else null
                     val learnedTyped = corrected?.original ?: finalWord
-                    learnAsync {
-                        learnWord(finalWord, learnedFrom)
-                        learnPair(before, learnedTyped, finalWord)
+                    if (!LinkGuard.endsInLink(before)) {
+                        learnAsync {
+                            learnWord(finalWord, learnedFrom)
+                            learnPair(before, learnedTyped, finalWord)
+                        }
                     }
                     if (corrected == null) {
                         finishEditWatch(before, finalWord)
@@ -653,6 +663,7 @@ class KeyboardViewModel(
                     } else editWatch = null
                     val tail = if (corrected == null) before else before.dropLast(corrected.original.length) + corrected.fixed
                     handleSpace(state.language, state.doubleSpacePeriod, tail.takeLast(2))
+                    noteTyped(" ")
                     undo = corrected
                     if (state.autoSentenceFix && tail.lastOrNull()?.let { it in SENTENCE_END } == true) {
                         autoFixSentence(byEnter = false)?.let {
@@ -670,12 +681,17 @@ class KeyboardViewModel(
                     val finalWord = corrected?.fixed ?: SuggestionEngine.currentWord(before)
                     val learnedFrom = if (corrected == null) before else null
                     val learnedTyped = corrected?.original ?: finalWord
-                    learnAsync {
-                        learnWord(finalWord, learnedFrom)
-                        learnPair(before, learnedTyped, finalWord)
+                    if (!LinkGuard.endsInLink(before)) {
+                        learnAsync {
+                            learnWord(finalWord, learnedFrom)
+                            learnPair(before, learnedTyped, finalWord)
+                        }
                     }
                     if (corrected == null) finishEditWatch(before, finalWord) else editWatch = null
+                } else {
+                    learnFromFallback()
                 }
+                dropTail()
                 lastFinal = null
                 if (state.autoSentenceFix) autoFixSentence(byEnter = true)
                 bridge.performEnter()
@@ -689,10 +705,11 @@ class KeyboardViewModel(
                 if (!(bsRun >= BS_WORD_AFTER && deleteWordBack())) {
                     if (pendingPair != null && bridge.deletePair(pendingPair)) {
                         if (pairStack.isNotEmpty()) pairStack.removeAt(pairStack.lastIndex)
+                        dropTail()
                     } else if (!revertSentenceFix(pendingSentence)) {
                         handleBackspace(pendingUndo, swipeWord)
-                    }
-                }
+                    } else dropTail()
+                } else dropTail()
                 refreshSuggestions()
             }
             KeyAction.Shift -> toggleShift()
@@ -743,6 +760,7 @@ class KeyboardViewModel(
         }
         trackEditStart()
         bridge.deleteBackward()
+        noteDeleted()
     }
 
     private fun smartPunct(ch: Char, state: KeyboardUiState): Pair<Int, String>? {
@@ -766,10 +784,62 @@ class KeyboardViewModel(
                 }
                 return null
             }
-            '-' -> if (readBefore(1) == "-") return 1 to "\u2014"
-            '.' -> if (readBefore(2) == "..") return 2 to "\u2026"
+            '-' -> if (readBefore(1) == "-" && !LinkGuard.endsInLink(readBefore(40))) return 1 to "\u2014"
+            '.' -> if (readBefore(2) == ".." && !LinkGuard.endsInLink(readBefore(40))) return 2 to "\u2026"
         }
         return null
+    }
+
+    private val tailLock = Any()
+    private val sinceRead = StringBuilder()
+    @Volatile private var lastBeforeAt = 0L
+
+    private fun noteTyped(text: String) {
+        synchronized(tailLock) {
+            sinceRead.append(text)
+            if (sinceRead.length > FALLBACK_KEEP) sinceRead.delete(0, sinceRead.length - FALLBACK_KEEP)
+        }
+    }
+
+    private fun noteDeleted() {
+        synchronized(tailLock) {
+            if (sinceRead.isNotEmpty()) sinceRead.setLength(sinceRead.length - 1)
+            else if (lastBefore.isNotEmpty()) lastBefore = lastBefore.dropLast(1)
+        }
+    }
+
+    private fun dropTail() {
+        synchronized(tailLock) {
+            sinceRead.setLength(0)
+            lastBefore = ""
+        }
+        lastBeforeAt = 0L
+    }
+
+    private fun noteRead(text: String) {
+        synchronized(tailLock) {
+            lastBefore = text
+            sinceRead.setLength(0)
+        }
+        lastBeforeAt = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** Best effort text before the cursor when the host did not answer in time: last good read plus keys typed since. */
+    private fun fallbackBefore(): String? {
+        if (lastBeforeAt == 0L || android.os.SystemClock.uptimeMillis() - lastBeforeAt > FALLBACK_MAX_AGE_MS) return null
+        synchronized(tailLock) { return (lastBefore + sinceRead.toString()).takeLast(40) }
+    }
+
+    /** Learning only, never a text replacement: used when the word end read timed out. */
+    private fun learnFromFallback() {
+        val fb = fallbackBefore() ?: return
+        if (LinkGuard.endsInLink(fb)) return
+        val word = SuggestionEngine.currentWord(fb)
+        if (word.length < 2) return
+        learnAsync {
+            learnWord(word, fb)
+            learnPair(fb, word, word)
+        }
     }
 
     private fun deleteWordBack(): Boolean {
@@ -850,8 +920,9 @@ class KeyboardViewModel(
         learnWord(edited)
     }
 
-    private fun applyAutoCorrect(before: String): Correction? {
+    private fun applyAutoCorrect(before: String, strict: Boolean = false): Correction? {
         if (!transient.value.suggestionsAllowed || transient.value.fieldKind == FieldKind.URL) return null
+        if (LinkGuard.endsInLink(before)) return null
         val state = uiState.value
         val word = SuggestionEngine.currentWord(before)
         if (word.isEmpty()) return null
@@ -862,10 +933,10 @@ class KeyboardViewModel(
         val open = word.lowercase() !in ignoredCorrections.value && !isProtected(word) && languageAllowed(word)
         val isName = state.protectNames && LearnFilter.looksLikeName(word, before)
         if (fixed == null && state.autoCorrect && open) {
-            fixed = correctWord(word, lastWords(before.dropLast(word.length), 1).lastOrNull().orEmpty(), isName)
+            fixed = correctWord(word, lastWords(before.dropLast(word.length), 1).lastOrNull().orEmpty(), isName, strict)
         }
         var completed = false
-        if (fixed == null && state.autoComplete && open && !isName &&
+        if (fixed == null && state.autoComplete && open && !isName && !strict &&
             state.autoCorrectLevel != AutoCorrectLevel.LIGHT && word.length >= state.autoCorrectMinLength
         ) {
             fixed = completeWord(before, word)
@@ -906,7 +977,7 @@ class KeyboardViewModel(
         sessionKeys.add(k)
     }
 
-    private fun correctWord(word: String, prev: String = "", isName: Boolean = false): String? {
+    private fun correctWord(word: String, prev: String = "", isName: Boolean = false, strict: Boolean = false): String? {
         if (word.length < 2) return null
         val lower = word.lowercase()
         if (lower in ignoredCorrections.value) return null
@@ -915,7 +986,7 @@ class KeyboardViewModel(
         var fixed: String? = learnedFixes.value[lower]?.let { caseLike(word, it) }?.takeIf { allowed(it) }
         if (fixed == null && ArabicText.isArabicWord(word)) fixed = learnedFixWithClitic(lower)
         if (fixed == null) fixed = AutoCorrect.fix(word)?.takeIf { allowed(it) }
-        if (fixed == null && !isName && state.autoCorrectLevel != AutoCorrectLevel.LIGHT && word.length >= state.autoCorrectMinLength) {
+        if (fixed == null && !strict && !isName && state.autoCorrectLevel != AutoCorrectLevel.LIGHT && word.length >= state.autoCorrectMinLength) {
             val language = SuggestionEngine.languageOf(word, state.language)
             fixed = SuggestionEngine.smartFix(
                 word, language, learnedKeys.value, prev, state.autoCorrectLevel == AutoCorrectLevel.STRONG
@@ -999,7 +1070,7 @@ class KeyboardViewModel(
         val body = text.trimEnd(' ', '\t')
         if (body.length < 3 || body.last() == '\n') return null
         val scanEnd = if (body.last() in SENTENCE_END) body.length - 1 else body.length
-        val boundary = body.substring(0, scanEnd).lastIndexOfAny(SENTENCE_BOUNDARY)
+        val boundary = lastBoundary(body, scanEnd)
         val start: Int
         val atStart: Boolean
         if (boundary >= 0) {
@@ -1023,11 +1094,27 @@ class KeyboardViewModel(
             val stem = body.substring(start.coerceAtMost(body.length)).substringAfterLast(' ').trimEnd('.')
             if (stem.contains('.') || stem.count { it.isLetter() } <= 2) return null
         }
-        var fixed = smartFixSegment(segment, atStart, state.autoCorrect, state.smartWriting)
-        if (byEnter && state.smartWriting) fixed = SentenceRules.finishQuestion(fixed)
+        val guarded = LinkGuard.protect(segment)
+        var fixed = smartFixSegment(guarded.first, atStart, state.autoCorrect, state.smartWriting)
+        if (byEnter && state.smartWriting && !LinkGuard.endsInLink(segment.trimEnd())) fixed = SentenceRules.finishQuestion(fixed)
+        fixed = LinkGuard.restore(fixed, guarded.second)
         if (fixed == segment) return null
         bridge.replaceBeforeCursor(segment.length, fixed)
         return Correction(segment, fixed)
+    }
+
+    private fun lastBoundary(body: String, end: Int): Int {
+        var i = end - 1
+        while (i >= 0) {
+            val c = body[i]
+            if (c == '\n') return i
+            if (c in SENTENCE_BOUNDARY) {
+                val next = body.getOrNull(i + 1)
+                if (next == null || next.isWhitespace()) return i
+            }
+            i--
+        }
+        return -1
     }
 
     /** Auto-closing brackets and quotes. Returns true when the key was fully handled here. */
@@ -1175,6 +1262,7 @@ class KeyboardViewModel(
     }
 
     fun onSuggestionChosen(suggestion: String) {
+        dropTail()
         val state = uiState.value
         bridge.keyFeedback(state.soundEnabled, state.hapticEnabled, volume = state.soundVolume)
         undo = null
@@ -1765,6 +1853,7 @@ class KeyboardViewModel(
     }
 
     fun onTrackpadStart() {
+        dropTail()
         val state = uiState.value
         bridge.keyFeedback(false, state.hapticEnabled, KeyFeedback.LONG_PRESS)
     }
@@ -2074,7 +2163,7 @@ class KeyboardViewModel(
 
     private fun computeSuggestions(state: KeyboardUiState, t: LocalState): SuggestionResult? {
         val before = bridge.textBeforeCursorWithin(80, SUGGEST_READ_MS, false) ?: return null
-        lastBefore = before
+        noteRead(before)
 
         if (state.mathResults) {
             val math = MathEvaluator.detect(before)
@@ -2090,6 +2179,7 @@ class KeyboardViewModel(
         }
 
         val word = SuggestionEngine.currentWord(before)
+        if (word.isNotEmpty() && LinkGuard.endsInLink(before)) return SuggestionResult(emptyList(), "", null, clear)
         if (state.smartWriting && KeyboardLanguage.ARABIC in state.enabledLanguages) {
             val token = Arabizi.trailingToken(before)
             if (token.isNotEmpty() && token.length > word.length && Arabizi.hasDigitSignal(token)) {
@@ -2200,6 +2290,8 @@ class KeyboardViewModel(
 
     private companion object {
         const val SMART_FIX_WINDOW = 400
+        const val FALLBACK_KEEP = 80
+        const val FALLBACK_MAX_AGE_MS = 6000L
         const val WATCH_PREFIX = 12
         const val BS_REPEAT_GAP_MS = 120L
         const val BS_WORD_AFTER = 22

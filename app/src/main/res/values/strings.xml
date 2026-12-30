@@ -179,4 +179,18 @@
     <string name="clip_field_undo">Undo clear</string>
     <string name="clip_cd_keyboard">Keyboard</string>
     <string name="clip_cd_pinned">Pinned only</string>
+    <string name="tweaks_title">Colors and depth</string>
+    <string name="tweak_depth">Black depth</string>
+    <string name="tweak_key_tone">Key tone (darker / lighter)</string>
+    <string name="tweak_hue">Accent color</string>
+    <string name="tweak_hue_theme">Theme default</string>
+    <string name="tweak_tint">Color tint on panel and keys</string>
+    <string name="tweak_reset">Reset colors</string>
+    <string name="tweak_hint">The preview above updates instantly and the keyboard follows as you move the sliders. No need to close and reopen it.</string>
+    <string name="preview_label">Live preview</string>
+    <string name="preview_sample_1">Hello</string>
+    <string name="preview_sample_2">I</string>
+    <string name="preview_sample_3">The</string>
+    <string name="preview_key_123">123</string>
+    <string name="preview_key_return">return</string>
 </resources>
